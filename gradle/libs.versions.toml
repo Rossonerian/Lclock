@@ -17,6 +17,10 @@ datastore = "1.2.1"
 # binary-breaking. Nothing here needs what 1.1.0 added.
 graphicsShapes = "1.0.1"
 
+# Authentic liquid-glass lens/refraction/chromatic aberration (D6, DEPENDENCY_AUDIT.md §5).
+# Published artifact id is backdrop-android, not the repo module name `backdrop`.
+backdrop = "2.0.2"
+
 junit = "4.13.2"
 androidxTestCore = "1.7.0"
 
@@ -41,6 +45,8 @@ androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lif
 
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 androidx-graphics-shapes = { group = "androidx.graphics", name = "graphics-shapes", version.ref = "graphicsShapes" }
+
+backdrop = { group = "io.github.kyant0", name = "backdrop-android", version.ref = "backdrop" }
 
 play-update = { group = "com.google.android.play", name = "app-update", version = "2.1.0" }
 play-update-ktx = { group = "com.google.android.play", name = "app-update-ktx", version = "2.1.0" }

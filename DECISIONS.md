@@ -126,3 +126,90 @@ the source is named explicitly.
   no downgrade. Raising/lowering minSdk would change the supported-device contract for no benefit;
   the brief fixes the foundation's floor. The 21–30 effect-skip path still applies to API 26–30.
 - **Reversibility**: A one-line Gradle change with a device-support consequence; not planned.
+
+## D11 — Gradle 9.4.1 wrapper distribution pre-seeded via curl
+
+- **Decision**: The first `./gradlew assembleDebug` failed (EXIT=1) because the wrapper's
+  `networkTimeout=10000` expired while Java connected to the redirect target for
+  `gradle-9.4.1-bin.zip`; `curl -L` reached the same URL and downloaded 131 MB (EXIT=0) into the
+  wrapper cache (`~/.gradle/wrapper/dists/gradle-9.4.1-bin/arn2x92ynaizyzdaamcbpbhtj/`). The retry
+  built successfully. No wrapper URL, Gradle version, or build config was changed.
+- **Rationale**: Environment network quirk, not a project/toolchain mismatch; the required version
+  (D4) must stay pinned. Pre-seeding the standard cache is the minimal non-invasive fix.
+- **Reversibility**: Fully reversible — deleting the cache entry restores stock wrapper behaviour;
+  the project itself is untouched.
+
+## D12 — Both notice files retained; merge deferred
+
+- **Decision**: The foundation's `THIRD-PARTY-NOTICES.md` and our M0 `THIRD_PARTY_NOTICES.md` both
+  remain at root (distinct filenames, no overwrite). Reconciling them is a documented later task.
+- **Rationale**: Both carry real attribution obligations (foundation MIT/Apache/OFL notices vs. our
+  audit of the same plus Backdrop). Merging content is beyond the scaffold gate and risks dropping
+  a notice if rushed.
+- **Reversibility**: Fully reversible — a later task merges them into one file and deletes the
+  duplicate.
+
+## D13 — Upstream build warnings recorded, not silently fixed
+
+- **Decision**: Build output's Kotlin deprecation/`!!` warnings and the `Unable to strip ...
+  libandroidx.graphics.path.so, libdatastore_shared_counter.so` notice are left unchanged; only
+  toolchain config was touched.
+- **Rationale**: T0.6 is a scaffold gate; fixing upstream source warnings would silently expand
+  scope and risk behaviour changes. They are pre-existing, non-fatal, and do not block the gate.
+- **Reversibility**: Each warning can be addressed in a dedicated later wave with its own tests.
+
+## D14 — Commit policy after the import commit
+
+- **Decision**: Foundation `AGENTS.md` requires explicit approval before commits. The import commit
+  `ec170c75` was made under the user's 2026-12-04 full-autonomy grant and the T0.6 brief's explicit
+  commit instruction; coordinator is asked to ratify it. No further commits (including the pending
+  "local toolchain config + M0 build gate evidence" commit) are made until the user decides.
+  No push and no remote were performed.
+- **Rationale**: User/project governance takes priority over the brief's default commit step once
+  the foundation's approval rule entered scope. Reversibility of the import commit itself is high
+  (`git revert`/reset available locally), but git-history operations also need user approval.
+- **Reversibility**: User can approve, ratify, or revert; the working tree evidence already exists
+  in `PROGRESS.md`/`TESTING.md` regardless of commit state.
+
+## D15 — Incremental glass migration under the existing namespace
+
+- **Decision**: M1 adds `app.expressiveclock.design.glass.*` (GlassStyle, GlassPresets, GlassTier,
+  GlassTierResolver, GlassDebugOverlay) alongside the existing app code. The full package rename to
+  the `ARCHITECTURE.md` target layout is deferred; `ui/Glass.kt` stays working and untouched until a
+  later task replaces it. No production screen is rewired by T1.1.
+- **Rationale**: `AGENTS.md` requires preserving the existing architecture and visual design; a
+  namespace-wide rename in the same change as a new dependency and capability tiering would be
+  unverifiable and risk unrelated UI regressions. Additive packages make each step independently
+  reversible and let the M1 prototype gate test glass before any screen depends on it.
+- **Reversibility**: High — delete the new `design/glass` packages and their tests, and revert the
+  Gradle dependency entries; zero changes to existing screens are needed to roll back.
+
+## D16 — compileSdk 37.0 -> 37.2 forced by Backdrop's AAR metadata
+
+- **Decision**: Installed `platforms;android-37.2` via `sdkmanager` and set `compileSdk = 37` plus
+  `compileSdkMinor = 2` (AGP 9 minor-version DSL) in `app/build.gradle.kts`. AGP/Kotlin/Compose BOM
+  versions are unchanged; no dependency exclusions or forced-resolution rules were added.
+- **Rationale**: `io.github.kyant0:backdrop-android:2.0.2` resolves, but its Gradle metadata pulls
+  Compose 1.13.0 artifacts, and `checkDebugAarMetadata` failed with dependencies requiring
+  compileSdk 37.1 (Compose) / 37.2 (Backdrop) while the project was at 37.0. The platform is the
+  minimum that satisfies every resolved AAR. `sdkmanager --list` offered 37.1 and 37.2; 37.2 is the
+  installed, highest stable revision available.
+- **Reversibility**: Two-line Gradle change plus an SDK install; removing the Backdrop dependency
+  allows reverting to plain `compileSdk = 37`. Toolchain versions, `minSdk`, and `targetSdk` are
+  untouched.
+
+## D17 — Display name "lclock", new GitHub remote, commit/push authorization
+
+- **Decision**: The user created `Rossonerian/Lclock` on 2026-12-05 and requested the app be renamed
+  to `lclock`. This resolves D14's pending question: the user's new repo authorizes local commits and
+  a push to `https://github.com/Rossonerian/Lclock.git`. Push remains gated on a green build/tree and
+  is owned by task #16; this task makes no commit and no push.
+- **Implementation**: Only `launcher_name` and `app_name` in `app/src/main/res/values/strings.xml`
+  become `lclock`, plus `rootProject.name = "lclock"` in `settings.gradle.kts`. Package names,
+  namespace, `applicationId`, widget labels and all UI code are unchanged per D15's incremental
+  migration decision. `git remote add origin` and `git fetch origin` both succeeded; the repo is
+  empty (no remote refs / no `origin/main`), so there is no divergence to resolve.
+- **Rationale**: A display-name-only rename avoids bundling a package migration into a build-greening
+  wave. The new remote is user-created and explicitly supplied, so it is the authorized push target.
+- **Reversibility**: High — revert the two string values, `rootProject.name` and the remote URL.
+  Nothing was pushed by this task.

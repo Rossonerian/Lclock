@@ -487,7 +487,7 @@ fun SettingsScreen(
                 SettingsNavigateRow(
                     icon = Icons.Outlined.Home,
                     title = "App Name",
-                    subtitle = if (shortName) "Clock" else "Expressive Clock",
+                    subtitle = if (shortName) "Clock" else "lclock",
                     onClick = {
                         shortName = app.expressiveclock.LauncherName.isShort(context)
                         showAppName = true
@@ -534,7 +534,7 @@ fun SettingsScreen(
                     title = "Check for updates",
                     subtitleContent = {
                         AnimatedContent(
-                            targetState = if (isCheckingUpdates) "Checking for updates" else "Keep Expressive Clock up to date",
+                            targetState = if (isCheckingUpdates) "Checking for updates" else "Keep lclock up to date",
                             transitionSpec = {
                                 (slideInVertically(
                                     animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
@@ -572,7 +572,7 @@ fun SettingsScreen(
                 SettingsNavigateRow(
                     icon = Icons.Outlined.PrivacyTip,
                     title = "Privacy policy",
-                    subtitle = "Read how Expressive Clock handles your data",
+                    subtitle = "Read how lclock handles your data",
                     onClick = {
                         val intent = Intent(
                             Intent.ACTION_VIEW,
@@ -699,7 +699,7 @@ fun SettingsScreen(
             title = { Text("Accessibility service required") },
             text = {
                 Text(
-                    "Expressive Clock uses Android's AccessibilityService API only to display " +
+                    "lclock uses Android's AccessibilityService API only to display " +
                         "active timer countdowns and stopwatch controls over other apps and system bars. " +
                         "The service does not read screen content, collect personal or sensitive user data, " +
                         "or share data. If you choose Continue, Android will open Accessibility settings " +
@@ -717,7 +717,7 @@ fun SettingsScreen(
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             }
                             context.startActivity(intent)
-                            Toast.makeText(context, "Tap Expressive Clock and turn on Accessibility.", Toast.LENGTH_LONG).show()
+                            Toast.makeText(context, "Tap lclock and turn on Accessibility.", Toast.LENGTH_LONG).show()
                         }
                     },
                 ) {

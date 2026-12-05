@@ -9,6 +9,8 @@ plugins {
 android {
     namespace = "app.expressiveclock"
     compileSdk = 37
+    // Backdrop 2.0.2 AAR metadata requires 37.2 (Compose 1.13 requires 37.1). AGP 9 minor DSL.
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "app.expressiveclock"
@@ -141,6 +143,9 @@ dependencies {
 
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.graphics.shapes)
+
+    // Liquid-glass foundation (D6). Only new dependency; API level fallbacks are handled in code.
+    implementation(libs.backdrop)
 
     implementation("com.google.android.play:app-update:2.1.0")
     implementation("com.google.android.play:app-update-ktx:2.1.0")

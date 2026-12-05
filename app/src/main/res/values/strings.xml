@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="launcher_name">Expressive Clock</string>
+    <string name="launcher_name">lclock</string>
     <string name="launcher_name_short">Clock</string>
-    <string name="app_name">Expressive Clock</string>
+    <string name="app_name">lclock</string>
     <string name="analog_widget_label">Analog Clock</string>
     <string name="digital_widget_label">Digital Clock</string>
     <string name="widget_description">An analog clock you can shape</string>

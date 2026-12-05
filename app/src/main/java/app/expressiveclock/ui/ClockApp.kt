@@ -60,7 +60,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
+import app.expressiveclock.BuildConfig
 import app.expressiveclock.ui.screens.SelectionToolbar
+import app.expressiveclock.ui.screens.GlassPrototypeScreen
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -125,8 +127,32 @@ enum class Tab(val label: String, val icon: ImageVector, val key: String) {
  * Settings are always available from the top-right gear, regardless of which page is visible.
  */
 @Composable
-fun ClockApp(startTab: String? = null, startRequestId: Long = 0L, vm: ClockViewModel = viewModel()) {
+fun ClockApp(
+    startTab: String? = null,
+    startRequestId: Long = 0L,
+    vm: ClockViewModel = viewModel(),
+    showGlassPrototype: Boolean = false,
+) {
     val settings by vm.settings.collectAsStateWithLifecycle()
+
+    // Debug-only glass prototype entry. The extra can be supplied without touching MainActivity:
+    // adb shell am start -n app.expressiveclock.debug/.MainActivity --ez showGlassPrototype true
+    // Release builds never evaluate this branch, and default callers keep the original UI.
+    val activity = androidx.activity.compose.LocalActivity.current
+    var glassPrototypeOpen by rememberSaveable {
+        mutableStateOf(
+            showGlassPrototype ||
+                (BuildConfig.DEBUG &&
+                    activity?.intent?.getBooleanExtra("showGlassPrototype", false) == true)
+        )
+    }
+    if (BuildConfig.DEBUG && glassPrototypeOpen) {
+        ClockTheme(settings.theme) {
+            GlassPrototypeScreen(onExit = { glassPrototypeOpen = false })
+        }
+        return
+    }
+
     val isSettingsLoaded by vm.isSettingsLoaded.collectAsStateWithLifecycle()
     val cities by vm.cities.collectAsStateWithLifecycle()
     val windowSizeInfo = rememberAppWindowSizeInfo()

@@ -65,6 +65,11 @@ Note: the published coordinates use the Android artifact id `backdrop-android` (
 check resolved `io.github.kyant0:backdrop-android:2.0.2`). Confirm resolution at the T0.6 build gate;
 if the id differs, use the published Android artifact id and record the correction here.
 
+**Resolution result (T1.1):** Gradle resolved `io.github.kyant0:backdrop-android:2.0.2` from Maven
+Central with no exclusions or forced-resolution rules. Its metadata transitively selects Compose
+1.13.0 artifacts, whose AAR metadata requires compileSdk 37.1/37.2; the project therefore moved to
+`compileSdk = 37` + `compileSdkMinor = 2` (D16). No version pin in `libs.versions.toml` changed.
+
 ## 6. Risks and rules
 
 - **Alpha-version risk**: Compose BOM alpha + Material3 alpha can break source/binary compatibility
