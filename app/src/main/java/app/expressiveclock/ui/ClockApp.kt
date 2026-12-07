@@ -50,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -99,6 +100,16 @@ import app.expressiveclock.design.motion.LocalMotionLevel
 import app.expressiveclock.design.motion.MotionLevel
 import app.expressiveclock.design.motion.SystemMotionScale
 import app.expressiveclock.design.motion.resolveMotionEnvironment
+import app.expressiveclock.design.components.GlassBackgroundField
+import app.expressiveclock.design.components.GlassDock
+import app.expressiveclock.design.components.GlassDockEntry
+import app.expressiveclock.design.components.LocalGlassTier
+import app.expressiveclock.design.glass.LocalGlassStyle
+import app.expressiveclock.design.glass.rememberGlassTier
+import app.expressiveclock.widget.ClockWidgetProvider
+import app.expressiveclock.widget.DigitalClockWidgetProvider
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 /** Breathing room between the dock and the navigation bar. */
 private val DOCK_CLEARANCE = 20.dp
@@ -116,12 +127,40 @@ private val DOCK_RESERVE = DOCK_HEIGHT + DOCK_CLEARANCE + 12.dp
 
 internal val LocalAlarmCards24Hour = androidx.compose.runtime.staticCompositionLocalOf { false }
 
+/**
+ * Pager order matches the four [GlassDock] slots: Clock, Alarms, Timer, Stopwatch.
+ * The clock destination is the existing world-clock page (its local dial/digital readout plus
+ * the saved-city section); its persisted key is unchanged, so startup intents and DataStore
+ * startup-page values keep working.
+ */
 enum class Tab(val label: String, val icon: ImageVector, val key: String) {
+    WORLD("Clock", Icons.Outlined.Public, "world"),
     ALARMS("Alarms", Icons.Outlined.Alarm, Notifications.TAB_ALARMS),
-    WORLD("World Clock", Icons.Outlined.Public, "world"),
     TIMERS("Timers", Icons.Outlined.HourglassEmpty, Notifications.TAB_TIMERS),
     STOPWATCH("Stopwatch", Icons.Outlined.Timer, Notifications.TAB_STOPWATCH),
 }
+
+/** Dock tab order matches [Tab.entries]: Clock, Alarms, Timers, Stopwatch. */
+internal val DockDestinationTabs: List<Tab> = Tab.entries
+private val DockDestinationEntries = DockDestinationTabs.map { GlassDockEntry(it.icon, it.label) }
+
+internal fun dockTabForPage(page: Int): Tab =
+    Tab.entries[page.coerceIn(0, Tab.entries.lastIndex)]
+
+internal fun dockIndexForTab(tab: Tab): Int =
+    DockDestinationTabs.indexOf(tab).coerceAtLeast(0)
+
+internal fun wideClockWorldSelected(page: Int): Boolean =
+    page == Tab.WORLD.ordinal
+
+internal fun wideClockProgressForPage(page: Float): Float =
+    (1f - page).coerceIn(0f, 1f)
+
+internal fun wideClockTranslationFraction(page: Float): Float =
+    (page - Tab.ALARMS.ordinal.toFloat()).coerceAtLeast(0f)
+
+internal fun wideClockOverlayAlpha(page: Float): Float =
+    if (page >= Tab.TIMERS.ordinal.toFloat()) 0f else 1f
 
 /**
  * The motion level provided to every glass subtree at the composition root.
@@ -129,21 +168,21 @@ enum class Tab(val label: String, val icon: ImageVector, val key: String) {
  * [SystemMotionScale.read] is a cheap Settings lookup: it is read once at first composition and
  * again whenever the owner returns to STARTED, so developer options changing the animator scale
  * while the app is backgrounded take effect on resume. It is deliberately NOT read on every
- * recomposition. The pure [resolveMotionEnvironment] seam converts the scale to a level; there is
- * no in-app user motion preference yet, so the optional override stays null here.
+ * recomposition. The pure [resolveMotionEnvironment] seam converts the scale + optional user
+ * override from settings to the effective [MotionLevel].
  */
 @Composable
-private fun rememberSystemMotionLevel(): MotionLevel {
+private fun rememberEffectiveMotionLevel(userOverride: MotionLevel?): MotionLevel {
     val context = LocalContext.current
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow
         .collectAsStateWithLifecycle()
-    val level = remember { mutableStateOf(resolveMotionEnvironment(SystemMotionScale.read(context)).level) }
+    var systemScale by remember { mutableFloatStateOf(SystemMotionScale.read(context)) }
     LaunchedEffect(lifecycleState) {
         if (lifecycleState.isAtLeast(Lifecycle.State.STARTED)) {
-            level.value = resolveMotionEnvironment(SystemMotionScale.read(context)).level
+            systemScale = SystemMotionScale.read(context)
         }
     }
-    return level.value
+    return resolveMotionEnvironment(systemScale, userOverride).level
 }
 
 /**
@@ -164,7 +203,9 @@ fun ClockApp(
     showGlassPrototype: Boolean = false,
 ) {
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val motionLevel = rememberSystemMotionLevel()
+    val motionLevel = rememberEffectiveMotionLevel(settings.theme.motionLevelOverride.toMotionLevelOrNull())
+    val glassStyle = settings.theme.glassPreset.toGlassStyle()
+    val glassTier = rememberGlassTier(settings.theme.glassTierOverride.toGlassTierOrNull())
 
     // Debug-only glass prototype entry. The extra can be supplied without touching MainActivity:
     // adb shell am start -n app.expressiveclock.debug/.MainActivity --ez showGlassPrototype true
@@ -179,15 +220,36 @@ fun ClockApp(
     }
     if (BuildConfig.DEBUG && glassPrototypeOpen) {
         ClockTheme(settings.theme) {
-            // The prototype path must receive the same system-resolved level as the main UI.
-            CompositionLocalProvider(LocalMotionLevel provides motionLevel) {
+            // The prototype path must receive the same resolved level/style as the main UI.
+            CompositionLocalProvider(
+                LocalMotionLevel provides motionLevel,
+                LocalGlassStyle provides glassStyle,
+                LocalGlassTier provides glassTier,
+            ) {
                 GlassPrototypeScreen(onExit = { glassPrototypeOpen = false })
             }
         }
         return
     }
 
+    val appContext = LocalContext.current.applicationContext
     val isSettingsLoaded by vm.isSettingsLoaded.collectAsStateWithLifecycle()
+    var previousTheme by remember { mutableStateOf<app.expressiveclock.data.ThemeSettings?>(null) }
+    LaunchedEffect(isSettingsLoaded, settings.theme) {
+        if (!isSettingsLoaded) return@LaunchedEffect
+        val prev = previousTheme
+        previousTheme = settings.theme
+        if (prev != null && (
+                prev.darkMode != settings.theme.darkMode ||
+                    prev.amoledBlack != settings.theme.amoledBlack ||
+                    prev.dynamicColor != settings.theme.dynamicColor ||
+                    prev.palette != settings.theme.palette
+                )
+        ) {
+            ClockWidgetProvider.refreshAll(appContext)
+            DigitalClockWidgetProvider.refreshAll(appContext)
+        }
+    }
     val cities by vm.cities.collectAsStateWithLifecycle()
     val windowSizeInfo = rememberAppWindowSizeInfo()
 
@@ -205,10 +267,14 @@ fun ClockApp(
         mutableStateOf(app.expressiveclock.ui.screens.ClockHandMotion(java.time.ZoneId.systemDefault()))
     }
     ClockTheme(settings.theme) {
-        CompositionLocalProvider(LocalMotionLevel provides motionLevel,
+        CompositionLocalProvider(
+            LocalMotionLevel provides motionLevel,
+            LocalGlassStyle provides glassStyle,
+            LocalGlassTier provides glassTier,
             LocalAppWindowSizeInfo provides windowSizeInfo,
             app.expressiveclock.ui.screens.LocalWorldClockPresentation provides worldPresentation,
-            app.expressiveclock.ui.screens.LocalClockHandMotion provides analogueMotion) {
+            app.expressiveclock.ui.screens.LocalClockHandMotion provides analogueMotion,
+        ) {
             val defaultTab = when (settings.defaultStartupPage) {
                 DefaultStartupPage.ALARMS -> Tab.ALARMS
                 DefaultStartupPage.WORLD -> Tab.WORLD
@@ -340,7 +406,22 @@ fun ClockApp(
                     },
                 )
             } else {
+                // One backdrop for the whole shell. The layerBackdrop is applied ONLY to a
+                // background-only sibling (D18): every glass surface — including GlassDock —
+                // samples it from outside, so nothing captures itself and no glass is placed
+                // behind the clock digits in the pager content.
+                val backdrop = rememberLayerBackdrop()
                 Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .layerBackdrop(backdrop),
+                    ) {
+                        GlassBackgroundField(
+                            modifier = Modifier.fillMaxSize(),
+                            animate = !showSettings,
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -415,7 +496,7 @@ fun ClockApp(
                 bottom = underDock,
             )
 
-          GlassBackdrop(Modifier.fillMaxSize()) {
+          Box(Modifier.fillMaxSize()) {
             val pagerState = rememberPagerState(initialPage = activeTab.ordinal, pageCount = { Tab.entries.size })
             var pagerNavigationTarget by remember { mutableStateOf<Int?>(null) }
             var pagerNavigationRequest by remember { mutableIntStateOf(0) }
@@ -556,38 +637,42 @@ fun ClockApp(
             ) { pageContent(Tab.entries[it]) }
 
             if (wideClockPages) {
-                // A single clock stays mounted across both clock destinations. Its host
-                // leaves with World Clock only when navigating onwards to Timer.
+                // A single clock stays mounted across Clock (page 0) and Alarms (page 1). Its host
+                // slides off left with Alarms only when navigating onwards to Timer (page 2).
                 app.expressiveclock.ui.screens.WideClockPages(
-                    worldSelected = pagerState.currentPage >= Tab.WORLD.ordinal,
+                    worldSelected = wideClockWorldSelected(pagerState.currentPage),
                     clockOnly = true,
-                    clockProgress = { (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f) },
+                    clockProgress = {
+                        wideClockProgressForPage(pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                    },
                     cities = cities, selectedCityId = selectedWorldCityId,
                     onSelectCity = { selectedWorldCityId = it.id },
                     onShowLocalTime = { selectedWorldCityId = null },
                     alarmContent = {}, showAlarmEditor = false, alarmEditor = {},
                     modifier = Modifier.graphicsLayer {
                         val page = pagerState.currentPage + pagerState.currentPageOffsetFraction
-                        translationX = -(page - 1f).coerceAtLeast(0f) * size.width
-                        alpha = if (page >= 2f) 0f else 1f
-                    }.then(if (pagerState.currentPage >= 2) Modifier.clearAndSetSemantics {} else Modifier).padding(body),
+                        translationX = -wideClockTranslationFraction(page) * size.width
+                        alpha = wideClockOverlayAlpha(page)
+                    }.then(if (pagerState.currentPage >= Tab.TIMERS.ordinal) Modifier.clearAndSetSemantics {} else Modifier).padding(body),
                 )
             }
 
             }
 
             val dockTab = if (pagerNavigationTarget == null)
-                Tab.entries[pagerState.currentPage] else activeTab
-            ClockDock(
-                destinations = listOf(Tab.ALARMS, Tab.WORLD, Tab.TIMERS, Tab.STOPWATCH),
-                selected = dockTab,
+                dockTabForPage(pagerState.currentPage) else activeTab
+            GlassDock(
+                backdrop = backdrop,
+                destinations = DockDestinationEntries,
+                selectedIndex = dockIndexForTab(dockTab),
                 pagePosition = {
                     pagerState.currentPage + pagerState.currentPageOffsetFraction
                 },
-                onSelect = {
-                    pagerNavigationTarget = it.ordinal
+                onSelect = { index ->
+                    val destination = DockDestinationTabs[index]
+                    pagerNavigationTarget = destination.ordinal
                     pagerNavigationRequest++
-                    tab = it
+                    tab = destination
                 },
                 // Timer and Stopwatch retain their existing in-content actions.
                 showAdd = dockTab == Tab.ALARMS || dockTab == Tab.WORLD,
@@ -597,7 +682,6 @@ fun ClockApp(
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(bottom = DOCK_CLEARANCE),
-                enableGlow = false,
             )
           }
             }

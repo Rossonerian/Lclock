@@ -28,4 +28,18 @@ class StartupNavigationTest {
         for (key in listOf(null, "unknown"))
             assertEquals(Tab.WORLD, resolveStartupNavigation(Tab.WORLD, key, 8, 7, true, Tab.ALARMS).tab)
     }
+
+    @Test fun tabOrderMatchesDockDestinationsWithoutIndexSwap() {
+        assertEquals(
+            listOf(Tab.WORLD, Tab.ALARMS, Tab.TIMERS, Tab.STOPWATCH),
+            Tab.entries,
+        )
+        assertEquals(Tab.entries, DockDestinationTabs)
+        Tab.entries.forEachIndexed { index, tab ->
+            assertEquals(index, dockIndexForTab(tab))
+            assertEquals(tab, dockTabForPage(index))
+        }
+        assertEquals(Tab.WORLD, dockTabForPage(-1))
+        assertEquals(Tab.STOPWATCH, dockTabForPage(99))
+    }
 }

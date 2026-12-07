@@ -133,7 +133,24 @@ Set env for builds: `JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/
   `test_live_widgets.py`, `test_native_font_profiles.py` — pure `unittest` resource/asset-contract
   probes (no device or ADB commands); identified, **NOT RUN**.
 
-**Execution status (2026-12-04, T0.6):** `./gradlew testDebugUnitTest --console=plain` EXECUTED,
-EXIT=0 (`BUILD SUCCESSFUL in 9s`). `app/build/test-results/testDebugUnitTest/*.xml`: **33 suites /
-144 tests / 0 failures / 0 errors / 0 skipped**. Python probes NOT RUN. Device/UI checks in §§1–5
-above remain NOT MEASURED.
+**Execution status (2026-12-07, V0 verification):**
+- `./gradlew assembleDebug testDebugUnitTest --console=plain` → `EXIT=0` (`BUILD SUCCESSFUL in 22s`).
+  `app/build/test-results/testDebugUnitTest/*.xml`: **48 suites / 215 tests / 0 failures / 0 errors / 0 skipped** (48 `.kt` test files match 48 XML suites).
+- `python3 -m unittest discover -s tests -v` → `EXIT=0` (`Ran 12 tests in 0.019s`, `OK`; `pytest` is not installed in Python 3.15).
+- **Emulator `lclock_api35` (API 35, FULL tier, `-gpu swiftshader_indirect`)**:
+  - `adb install -r app/build/outputs/apk/debug/app-debug.apk` → `Success` (`EXIT=0`).
+  - Verified 0 crashes (`adb logcat -d -b crash` empty).
+  - Visually verified all 4 dock tabs (`Clock`, `Alarms`, `Timers`, `Stopwatch`) + Settings -> Appearance -> `Liquid Glass & Motion` expanded preview (`Soft Frost · Auto · System`, `Tier: Full · Motion: Standard`), preset switch to `Prismatic`, and `Full-screen alarms off` degraded banner after `cmd appops set app.expressiveclock.debug USE_FULL_SCREEN_INTENT ignore` + `ON_RESUME`.
+  - Verified `dumpsys alarm` counts: 2 `FIRE` + 2 `UPCOMING` alarms with 2 default alarms enabled; toggling `6:40 AM` off reduced active `FIRE`/`UPCOMING` alarms to 1 `FIRE` + 1 `UPCOMING` (no duplicate `PendingIntent`s).
+  - Started 1-min Timer → `TIMER_EXPIRED` scheduled; `am kill app.expressiveclock.debug` preserved `TIMER_EXPIRED` in `dumpsys alarm` and relaunch resumed countdown at `00:00:44`.
+  - `dumpsys deviceidle force-idle` + `unforce` preserved `FIRE`/`UPCOMING`/`TIMER_EXPIRED` alarms.
+  - `settings put global auto_time_zone 0` + `service call alarm 3 s16 Europe/London` completed without crash; `auto_time_zone` restored to `1`.
+  - `dumpsys gfxinfo app.expressiveclock.debug framestats`: foreground SwiftShader software rendering measured 19 frames (50th pct 1950ms due to CPU SwiftShader + RenderEffect blur/lens); backgrounded (`KEYCODE_HOME`) measured **0 frames rendered** (`Janky frames: 0`, `Contexts: 1 (stopped = 1)`).
+- **Emulator `lclock_api30` (API 30, MINIMAL tier, `-gpu swiftshader_indirect`)**:
+  - `adb install -r app/build/outputs/apk/debug/app-debug.apk` → `Success` (`EXIT=0`), `ro.build.version.sdk=30`.
+  - Verified 0 crashes (`adb logcat -d -b crash` empty), onboarding completion, Clock tab, and running Stopwatch (`00:03.60` with `Lap`, `Reset`, `Stop`).
+  - Verified `dumpsys alarm`: 2 `FIRE` + 2 `UPCOMING` alarms; backgrounded `dumpsys gfxinfo` measured **0 frames rendered** (`Total frames rendered: 0`).
+- **Honest limitations / NOT MEASURED on device**:
+  - Physical phone `5B271XEBF3XDF0` was `unauthorized` initially and detached before verification, so physical-device testing was not run.
+  - Real `adb reboot` Direct Boot pre-unlock alarm ringing, real wall-clock `date -s` jump, `AlarmRingActivity` live firing/audio playback, and `SCHEDULE_EXACT_ALARM` revocation banner (which only triggers on API 31–32 because API 33+ declares `USE_EXACT_ALARM` per `AndroidManifest.xml:14-17`) were not exercised live on emulator (covered by JVM unit tests and API 35 FSI banner check).
+  - API 30 verification covered Clock and Stopwatch UI + `dumpsys alarm` + background `gfxinfo`; Alarms, Timers, and Settings screens were visually verified on API 35 only.

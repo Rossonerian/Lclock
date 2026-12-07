@@ -42,16 +42,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import android.graphics.RenderEffect
+import android.content.Context
+import android.content.Intent
 import android.graphics.Shader
 import android.os.Build
+import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -59,6 +64,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -66,6 +72,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.expressiveclock.alarm.AlarmScheduler
+import app.expressiveclock.alarm.AlarmService
 import android.view.HapticFeedbackConstants
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.combinedClickable
@@ -76,6 +88,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -118,8 +131,11 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import kotlinx.coroutines.delay
 import app.expressiveclock.ui.elasticClickable
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -337,6 +353,30 @@ fun AlarmsScreen(
     }
 
     val windowSizeInfo = LocalAppWindowSizeInfo.current
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var degradation by remember {
+        mutableStateOf(
+            primaryAlarmDegradation(
+                canScheduleExact = AlarmScheduler.canScheduleExact(context),
+                notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled(),
+                canUseFullScreenIntent = AlarmService.canUseFullScreenIntent(context),
+            )
+        )
+    }
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                degradation = primaryAlarmDegradation(
+                    canScheduleExact = AlarmScheduler.canScheduleExact(context),
+                    notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled(),
+                    canUseFullScreenIntent = AlarmService.canUseFullScreenIntent(context),
+                )
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     FixedEdgeBlurContainer(
             topInset = contentPadding.calculateTopPadding(),
@@ -371,6 +411,10 @@ fun AlarmsScreen(
                     EmptyAlarmState(
                         onAddAlarm = { onAddAlarm?.invoke() },
                         contentPadding = contentPadding,
+                        degradation = degradation,
+                        onOpenDegradedSettings = { activeDegradation ->
+                            openDegradedAlarmSettings(context, activeDegradation)
+                        },
                     )
                 } else {
                     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -384,6 +428,15 @@ fun AlarmsScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        val activeDegradation = degradation
+                        if (activeDegradation != null) {
+                            item(key = "alarm_degraded_notice", span = { GridItemSpan(maxLineSpan) }) {
+                                AlarmDegradedBanner(
+                                    degradation = activeDegradation,
+                                    onOpenSettings = { openDegradedAlarmSettings(context, activeDegradation) },
+                                )
+                            }
+                        }
                         itemsIndexed(displayedAlarms, key = { _, alarm -> alarm.id }) { index, alarm ->
                             val isCardVisible = alarm.id !in exitingAlarmIds && (index < visibleCardsCount)
                             AnimatedVisibility(
@@ -483,6 +536,7 @@ internal fun InlineAlarmEditorPanel(
     }
     val specificDate = dateText?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
     var vibrate by remember(editingAlarm?.id) { mutableStateOf(editingAlarm?.vibrate ?: true) }
+    var gradualVolume by remember(editingAlarm?.id) { mutableStateOf(editingAlarm?.gradualVolume ?: false) }
     var soundUri by remember(editingAlarm?.id) { mutableStateOf(editingAlarm?.soundUri) }
     var label by remember(editingAlarm?.id) { mutableStateOf(editingAlarm?.label ?: "") }
 
@@ -516,6 +570,7 @@ internal fun InlineAlarmEditorPanel(
             days = days,
             weekOrder = order,
             vibrate = vibrate,
+            gradualVolume = gradualVolume,
             soundLabel = soundLabel,
             showDelete = editingAlarm != null && editingAlarm.id != 0L,
             onHourChange = { hour = it },
@@ -531,6 +586,7 @@ internal fun InlineAlarmEditorPanel(
                 dateText = null
             },
             onVibrateChange = { vibrate = it },
+            onGradualVolumeChange = { gradualVolume = it },
             onSoundClick = systemSoundPicker,
             onCancel = onCancel,
             onSave = {
@@ -542,6 +598,7 @@ internal fun InlineAlarmEditorPanel(
                     specificDate = specificDate,
                     invalidSpecificDate = dateText?.takeIf { specificDate == null },
                     vibrate = vibrate,
+                    gradualVolume = gradualVolume,
                     soundUri = soundUri,
                     label = label,
                     enabled = true,
@@ -1499,20 +1556,152 @@ private fun ScheduledDateLabel(alarm: Alarm, armed: Boolean, expired: Boolean, i
 private const val DAY_WEIGHT_ON = 700
 private const val DAY_WEIGHT_OFF = 400
 
+internal enum class AlarmDegradation {
+    EXACT_ALARM,
+    NOTIFICATIONS,
+    FULL_SCREEN_INTENT,
+}
+
+internal fun primaryAlarmDegradation(
+    canScheduleExact: Boolean,
+    notificationsEnabled: Boolean,
+    canUseFullScreenIntent: Boolean,
+): AlarmDegradation? = when {
+    !canScheduleExact -> AlarmDegradation.EXACT_ALARM
+    !notificationsEnabled -> AlarmDegradation.NOTIFICATIONS
+    !canUseFullScreenIntent -> AlarmDegradation.FULL_SCREEN_INTENT
+    else -> null
+}
+
+private fun openDegradedAlarmSettings(context: Context, degradation: AlarmDegradation) {
+    val pkgUri = Uri.parse("package:${context.packageName}")
+    val primary = when (degradation) {
+        AlarmDegradation.EXACT_ALARM -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).setData(pkgUri)
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(pkgUri)
+        }
+        AlarmDegradation.NOTIFICATIONS ->
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        AlarmDegradation.FULL_SCREEN_INTENT -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).setData(pkgUri)
+        } else {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        }
+    }
+    runCatching { context.startActivity(primary) }.onFailure {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(
+                    Uri.fromParts("package", context.packageName, null)
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun AlarmDegradedBanner(
+    degradation: AlarmDegradation,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val (title, body, actionLabel) = when (degradation) {
+        AlarmDegradation.EXACT_ALARM -> Triple(
+            "Exact alarms off",
+            "Alarms may ring within a 1-minute window instead of on the second.",
+            "Settings",
+        )
+        AlarmDegradation.NOTIFICATIONS -> Triple(
+            "Notifications disabled",
+            "Ringing alarms won't show Snooze or Dismiss controls.",
+            "Enable",
+        )
+        AlarmDegradation.FULL_SCREEN_INTENT -> Triple(
+            "Full-screen alarms off",
+            "Ringing alarms will show as a notification banner with Snooze and Dismiss.",
+            "Settings",
+        )
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.90f))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.WarningAmber,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.86f),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Box(
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.primary)
+                .semantics { role = Role.Button }
+                .elasticClickable(onClick = onOpenSettings)
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = actionLabel,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onPrimary,
+            )
+        }
+    }
+}
+
 @Composable
 private fun EmptyAlarmState(
     onAddAlarm: () -> Unit,
     contentPadding: PaddingValues,
+    degradation: AlarmDegradation? = null,
+    onOpenDegradedSettings: (AlarmDegradation) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier
             .fillMaxSize()
             .padding(contentPadding)
-            .padding(horizontal = 32.dp),
+            .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
     ) {
+        if (degradation != null) {
+            AlarmDegradedBanner(
+                degradation = degradation,
+                onOpenSettings = { onOpenDegradedSettings(degradation) },
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
         SleepingAlarmClockIcon(
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
             bellColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.50f),
@@ -1570,6 +1759,7 @@ private fun EmptyAlarmState(
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
+        }
         }
     }
 }

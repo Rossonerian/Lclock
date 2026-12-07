@@ -25,15 +25,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -236,6 +239,11 @@ fun StopwatchScreen(
                     }
                 }
             }
+            if (stopwatch.recoveredFromReboot) {
+                item(key = "rebootNotice") {
+                    StopwatchRebootNotice(Modifier.padding(horizontal = 20.dp))
+                }
+            }
             item(key = "controls") {
                 StopwatchControls(
                     idle = !stopwatch.running && elapsed.isZero,
@@ -346,14 +354,20 @@ private fun ExpandedStopwatch(
             ) {
                 // Leave a lap viewport even in a short unfolded window; normal windows use 56dp.
                 val buttonHeight = ((maxHeight - 48.dp) / 3 - 8.dp).coerceIn(28.dp, 56.dp)
-                if (!idle || controlsExpansion > .001f) {
+                if (!idle || controlsExpansion > .001f || stopwatch.recoveredFromReboot) {
                     Column(
                         Modifier.fillMaxSize()
-                            .padding(top = buttonHeight * 3 + 26.dp)
-                            .graphicsLayer { alpha = controlsExpansion.coerceIn(0f, 1f) },
+                            .padding(top = if (idle) 8.dp else buttonHeight * 3 + 26.dp)
+                            .graphicsLayer {
+                                alpha = if (stopwatch.recoveredFromReboot && idle) 1f
+                                else controlsExpansion.coerceIn(0f, 1f)
+                            },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        if (stopwatch.recoveredFromReboot) {
+                            StopwatchRebootNotice()
+                        }
                         if (stopwatch.laps.isNotEmpty()) {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
                         }
@@ -880,6 +894,34 @@ private fun LapRow(lap: Lap, isFastest: Boolean, isSlowest: Boolean, compact: Bo
                 "$tm:$ts.$tcs",
                 style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StopwatchRebootNotice(modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = "Paused after device reboot",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
         }
     }

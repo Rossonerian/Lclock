@@ -20,12 +20,14 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,24 +49,41 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.expressiveclock.design.motion.LocalMotionLevel
 import app.expressiveclock.design.motion.MotionTokens
 import app.expressiveclock.design.motion.motionSpring
 import com.kyant.backdrop.Backdrop
 
-private data class DockEntry(val icon: ImageVector, val label: String)
+/** One dock cell: an icon plus its TalkBack label. */
+data class GlassDockEntry(val icon: ImageVector, val label: String)
+
+/** The four-slot prototype default; app navigation supplies its own [destinations]. */
+private val DefaultDockEntries = listOf(
+    GlassDockEntry(Icons.Outlined.Public, "Clock"),
+    GlassDockEntry(Icons.Outlined.Alarm, "Alarms"),
+    GlassDockEntry(Icons.Outlined.HourglassEmpty, "Timer"),
+    GlassDockEntry(Icons.Outlined.Timer, "Stopwatch"),
+)
 
 private val DockItemHeight = 72.dp
 private val IndicatorMax = 48.dp
 
 /**
  * A floating dock made of ONE glass object: a single [GlassSurface] body sampled from the shared
- * backdrop, with four ordinary (non-glass) items inside it. The selection pill is a tinted shape,
- * not another glass surface, so the dock never stacks four independent frosted buttons.
+ * backdrop, with ordinary (non-glass) items inside it. The selection pill is a tinted shape, not
+ * another glass surface, so the dock never stacks independent frosted buttons.
  *
- * The indicator travels on the Snappy spring; the whole body compresses slightly on press. Both
- * animations resolve through [motionSpring], so reduced-motion levels degrade automatically.
+ * Callers supply their own [destinations] (icon + label per tab), a zero-based [selectedIndex],
+ * and an [onSelect] that receives that index. When [pagePosition] is supplied the indicator reads
+ * continuous pager progress during placement, so it tracks the user's finger without a trailing
+ * spring; otherwise it springs to the selected slot. A non-empty [addLabel] opts the dock into a
+ * stable trailing add slot inside the same glass body — [showAdd] only fades that slot, it never
+ * changes the measured width, so navigation cannot make the dock jump.
+ *
+ * The indicator, the press compression and the add slot all resolve through [motionSpring], so
+ * reduced-motion levels degrade automatically. Every cell is [DockItemHeight] tall (>= 48dp).
  */
 @Composable
 fun GlassDock(
@@ -72,13 +91,15 @@ fun GlassDock(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    destinations: List<GlassDockEntry> = DefaultDockEntries,
+    pagePosition: (() -> Float)? = null,
+    showAdd: Boolean = false,
+    addLabel: String = "",
+    onAdd: () -> Unit = {},
 ) {
-    val entries = listOf(
-        DockEntry(Icons.Outlined.Public, "Clock"),
-        DockEntry(Icons.Outlined.Alarm, "Alarms"),
-        DockEntry(Icons.Outlined.HourglassEmpty, "Timer"),
-        DockEntry(Icons.Outlined.Timer, "Stopwatch"),
-    )
+    val entries = destinations
+    // A label means an add action exists; reserve its slot unconditionally for a fixed stage.
+    val hasAddSlot = addLabel.isNotEmpty()
     val motionLevel = LocalMotionLevel.current
     val haptics = LocalHapticFeedback.current
     var pressedIndex by remember { mutableIntStateOf(-1) }
@@ -88,6 +109,16 @@ fun GlassDock(
         animationSpec = motionSpring(MotionTokens.Snappy, motionLevel),
         label = "dockCompression",
     )
+    val addAlpha by animateFloatAsState(
+        targetValue = if (showAdd) 1f else 0f,
+        animationSpec = motionSpring(MotionTokens.Snappy, motionLevel),
+        label = "dockAddAlpha",
+    )
+    val addScale by animateFloatAsState(
+        targetValue = if (showAdd) 1f else 0.78f,
+        animationSpec = motionSpring(MotionTokens.Snappy, motionLevel),
+        label = "dockAddScale",
+    )
 
     BoxWithConstraints(
         modifier = modifier
@@ -96,9 +127,10 @@ fun GlassDock(
             .navigationBarsPadding()
             .padding(horizontal = 16.dp),
     ) {
-        val cell: Dp = maxWidth / entries.size
+        val slotCount = entries.size + if (hasAddSlot) 1 else 0
+        val cell: Dp = maxWidth / slotCount
         val indicatorSize = minOf(IndicatorMax, cell - 8.dp)
-        val indicatorOffset by animateDpAsState(
+        val springOffset by animateDpAsState(
             targetValue = cell * (selectedIndex.coerceIn(0, entries.lastIndex) + 0.5f) - indicatorSize / 2,
             animationSpec = motionSpring(MotionTokens.Snappy, motionLevel),
             label = "dockIndicator",
@@ -119,9 +151,16 @@ fun GlassDock(
             Box(Modifier.fillMaxSize()) {
                 Box(
                     modifier = Modifier
-                        .offset(x = indicatorOffset, y = (DockItemHeight - indicatorSize) / 2)
+                        .offset {
+                            // Read continuous pager progress during placement, not composition.
+                            // No extra spring trails the user's finger.
+                            val position = pagePosition?.invoke()?.coerceIn(0f, entries.lastIndex.toFloat())
+                            val x = if (position == null) springOffset
+                                else cell * position + (cell - indicatorSize) / 2
+                            IntOffset(x.roundToPx(), ((DockItemHeight - indicatorSize) / 2).roundToPx())
+                        }
                         .size(indicatorSize)
-                        .clip(RoundedCornerShape(percent = 50))
+                        .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
                 )
                 Row(
@@ -168,6 +207,34 @@ fun GlassDock(
                                 text = entry.label,
                                 color = tint,
                                 style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                    if (hasAddSlot) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(DockItemHeight)
+                                .graphicsLayer {
+                                    alpha = addAlpha
+                                    scaleX = addScale
+                                    scaleY = addScale
+                                }
+                                .clearAndSetSemantics { if (showAdd) contentDescription = addLabel }
+                                .clickable(
+                                    enabled = showAdd,
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    role = Role.Button,
+                                    onClick = onAdd,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Rounded.Add,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(24.dp),
                             )
                         }
                     }

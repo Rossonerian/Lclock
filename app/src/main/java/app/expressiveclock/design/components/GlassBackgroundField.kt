@@ -33,20 +33,23 @@ import app.expressiveclock.design.motion.motionTween
  * [animateBackgroundDrift] seam, so MotionSpecs' REDUCED mapping stays correct for feedback.
  *
  * It is also lifecycle-aware: the animation coroutine only exists while the owner is at least
- * STARTED, so no infinite animation keeps running off-screen.
+ * RESUMED (and [animate] is true), so no infinite animation keeps running off-screen or paused.
  */
 @Composable
-fun GlassBackgroundField(modifier: Modifier = Modifier) {
+fun GlassBackgroundField(
+    modifier: Modifier = Modifier,
+    animate: Boolean = true,
+) {
     val motionLevel = LocalMotionLevel.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
-    val visible = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+    val visible = animate && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
 
     val phase = remember { Animatable(0f) }
     LaunchedEffect(visible, motionLevel) {
         if (!visible || !animateBackgroundDrift(motionLevel)) {
-            // Static field at REDUCED/MINIMAL (and while off-screen): park the phase so a later
-            // STANDARD resume starts from the calm, original gradient rather than a stuck value.
+            // Static field at REDUCED/MINIMAL (and while paused/off-screen): park the phase so a
+            // later STANDARD resume starts from the calm, original gradient rather than a stuck value.
             phase.snapTo(0f)
             return@LaunchedEffect
         }

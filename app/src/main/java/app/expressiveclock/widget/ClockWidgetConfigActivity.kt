@@ -40,6 +40,8 @@ import kotlinx.coroutines.launch
  */
 class ClockWidgetConfigActivity : ComponentActivity() {
 
+    private var committing = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         androidx.core.view.WindowCompat.enableEdgeToEdge(window)
@@ -92,20 +94,27 @@ class ClockWidgetConfigActivity : ComponentActivity() {
     }
 
     private fun commit(appWidgetId: Int, config: WidgetConfig) {
+        if (committing) return
+        committing = true
         lifecycleScope.launch {
-            val store = ClockStore(applicationContext)
-            store.putWidgetConfig(appWidgetId, config)
-            val manager = AppWidgetManager.getInstance(applicationContext)
-            if (config.type == WidgetType.DIGITAL) {
-                DigitalClockWidgetRenderer.update(applicationContext, manager, appWidgetId)
-            } else {
-                ClockWidgetRenderer.update(applicationContext, manager, appWidgetId)
+            try {
+                val store = ClockStore(applicationContext)
+                store.putWidgetConfig(appWidgetId, config)
+                val manager = AppWidgetManager.getInstance(applicationContext)
+                if (config.type == WidgetType.DIGITAL) {
+                    DigitalClockWidgetRenderer.update(applicationContext, manager, appWidgetId)
+                } else {
+                    ClockWidgetRenderer.update(applicationContext, manager, appWidgetId)
+                }
+                setResult(
+                    RESULT_OK,
+                    Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId),
+                )
+                finish()
+            } catch (t: Throwable) {
+                committing = false
+                throw t
             }
-            setResult(
-                RESULT_OK,
-                Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId),
-            )
-            finish()
         }
     }
 }

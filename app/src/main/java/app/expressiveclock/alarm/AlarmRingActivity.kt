@@ -34,9 +34,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import app.expressiveclock.data.ClockSettings
 import app.expressiveclock.data.ClockStore
+import app.expressiveclock.data.credentialStorageAvailable
 import app.expressiveclock.ui.rememberWallTicker
 import app.expressiveclock.ui.screens.WidePill
 import app.expressiveclock.ui.theme.ClockFace
@@ -97,7 +100,16 @@ class AlarmRingActivity : ComponentActivity() {
         })
 
         setContent {
-            val settingsFlow = androidx.compose.runtime.remember(store) { store.settings.map { it as ClockSettings? } }
+            val settingsFlow = androidx.compose.runtime.remember(store) {
+                if (applicationContext.credentialStorageAvailable()) {
+                    store.settings.map { it as ClockSettings? }
+                } else {
+                    flow {
+                        emit(ClockSettings())
+                        emitAll(store.settings)
+                    }
+                }
+            }
             val loadedSettings by settingsFlow.collectAsStateWithLifecycle(initialValue = null)
             val settings = loadedSettings ?: return@setContent
             ClockTheme(settings.theme) {

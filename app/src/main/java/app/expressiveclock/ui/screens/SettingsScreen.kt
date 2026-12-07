@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.selection.selectable
@@ -77,6 +78,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -108,6 +111,7 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.HourglassEmpty
@@ -143,10 +147,13 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.Expand
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -188,12 +195,29 @@ import app.expressiveclock.data.FACTORY_OVERLAY_HEIGHT_OFFSET
 import app.expressiveclock.data.FACTORY_OVERLAY_OFFSET_X
 import app.expressiveclock.data.FACTORY_OVERLAY_OFFSET_Y
 import app.expressiveclock.data.FACTORY_OVERLAY_WIDTH_OFFSET
+import app.expressiveclock.data.GlassPresetChoice
+import app.expressiveclock.data.GlassTierChoice
+import app.expressiveclock.data.MotionLevelChoice
 import app.expressiveclock.data.WeekStart
+import app.expressiveclock.design.components.GlassBackgroundField
+import app.expressiveclock.design.components.GlassButton
+import app.expressiveclock.design.components.GlassSurface
+import app.expressiveclock.design.components.LocalGlassTier
+import app.expressiveclock.design.glass.GlassTier
+import app.expressiveclock.design.glass.LocalGlassStyle
+import app.expressiveclock.design.glass.rememberGlassTier
+import app.expressiveclock.design.motion.LocalMotionLevel
+import app.expressiveclock.design.motion.MotionTokens
+import app.expressiveclock.design.motion.SystemMotionScale
+import app.expressiveclock.design.motion.motionSpring
+import app.expressiveclock.design.motion.resolveMotionEnvironment
 import app.expressiveclock.overlay.OverlayAccessibilityService
 import app.expressiveclock.overlay.OverlayManager
 import app.expressiveclock.ui.elasticClickable
 import app.expressiveclock.ui.responsive.LocalAppWindowSizeInfo
 import app.expressiveclock.ui.responsive.TwoPaneLayout
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 @Composable
 fun SettingsScreen(
@@ -355,6 +379,11 @@ fun SettingsScreen(
                             it.copy(theme = it.theme.copy(palette = value, dynamicColor = false))
                         }
                     },
+                )
+                SettingsDivider()
+                LiquidGlassAndMotionSection(
+                    settings = settings,
+                    onChange = onChange,
                 )
             }
 
@@ -1525,6 +1554,299 @@ private fun SettingsDivider() {
             .height(1.dp)
             .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
     )
+}
+
+/**
+ * Progressive-disclosure "Liquid Glass & Motion" customisation section under Appearance.
+ * Includes a live mini preview over [GlassBackgroundField], preset selector, rendering tier
+ * override, motion level override, and "Reset to defaults" action.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LiquidGlassAndMotionSection(
+    settings: ClockSettings,
+    onChange: ((ClockSettings) -> ClockSettings) -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val motionLevel = LocalMotionLevel.current
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = motionSpring(MotionTokens.Snappy, motionLevel),
+        label = "glassSectionChevron",
+    )
+    val theme = settings.theme
+    val summary = "${theme.glassPreset.label} · ${theme.glassTierOverride.label} · ${theme.motionLevelOverride.label}"
+
+    Column(Modifier.fillMaxWidth().expandedSettingsTile()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .elasticClickable(onClick = { expanded = !expanded })
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SettingIcon(Icons.Outlined.AutoAwesome)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Liquid Glass & Motion",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    summary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                Icons.Rounded.KeyboardArrowDown,
+                contentDescription = if (expanded) "Collapse Liquid Glass and Motion" else "Expand Liquid Glass and Motion",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(22.dp)
+                    .graphicsLayer { rotationZ = chevronRotation },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)) +
+                fadeIn(tween(durationMillis = 200)),
+            exit = shrinkVertically(animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)) +
+                fadeOut(tween(durationMillis = 160)),
+        ) {
+            val context = LocalContext.current
+            val previewBackdrop = rememberLayerBackdrop()
+            val requestedTier = theme.glassTierOverride.toGlassTierOrNull()
+            val deviceCeiling = rememberGlassTier(null)
+            val effectiveTier = rememberGlassTier(requestedTier)
+            val previewMotionLevel = resolveMotionEnvironment(
+                animatorDurationScale = SystemMotionScale.read(context),
+                userOverride = theme.motionLevelOverride.toMotionLevelOrNull(),
+            ).level
+            val previewStyle = theme.glassPreset.toGlassStyle()
+            val previewOnGlass = if (
+                theme.glassPreset == GlassPresetChoice.SMOKED &&
+                effectiveTier != GlassTier.MINIMAL
+            ) {
+                Color.White
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                // Live mini preview using the same single-LayerBackdrop sibling pattern (D18).
+                CompositionLocalProvider(
+                    LocalGlassStyle provides previewStyle,
+                    LocalGlassTier provides effectiveTier,
+                    LocalMotionLevel provides previewMotionLevel,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(132.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .border(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                RoundedCornerShape(22.dp),
+                            ),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .layerBackdrop(previewBackdrop),
+                        ) {
+                            GlassBackgroundField(Modifier.fillMaxSize())
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            GlassSurface(
+                                backdrop = previewBackdrop,
+                                shape = RoundedCornerShape(20.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                CompositionLocalProvider(LocalContentColor provides previewOnGlass) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                text = theme.glassPreset.label,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = previewOnGlass,
+                                            )
+                                            Text(
+                                                text = "Tier: ${effectiveTier.name.lowercase().replaceFirstChar { it.uppercase() }} · Motion: ${previewMotionLevel.name.lowercase().replaceFirstChar { it.uppercase() }}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = previewOnGlass.copy(alpha = 0.85f),
+                                            )
+                                        }
+                                        GlassButton(
+                                            label = "Sample",
+                                            onClick = {},
+                                            backdrop = previewBackdrop,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Glass preset selector
+                GlassOptionGroup(
+                    title = "Glass preset",
+                    options = GlassPresetChoice.entries,
+                    selected = theme.glassPreset,
+                    label = { it.label },
+                    onSelect = { preset ->
+                        onChange { it.copy(theme = it.theme.copy(glassPreset = preset)) }
+                    },
+                )
+
+                // Rendering tier override
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GlassOptionGroup(
+                        title = "Rendering tier",
+                        options = GlassTierChoice.entries,
+                        selected = theme.glassTierOverride,
+                        label = { it.label },
+                        onSelect = { tierChoice ->
+                            onChange { it.copy(theme = it.theme.copy(glassTierOverride = tierChoice)) }
+                        },
+                    )
+                    if (requestedTier != null && requestedTier.capabilityRank > deviceCeiling.capabilityRank) {
+                        Text(
+                            text = "This device supports up to ${deviceCeiling.name.lowercase().replaceFirstChar { it.uppercase() }}; rendering clamps to ${effectiveTier.name.lowercase().replaceFirstChar { it.uppercase() }}.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                // Motion level override
+                GlassOptionGroup(
+                    title = "Motion level",
+                    options = MotionLevelChoice.entries,
+                    selected = theme.motionLevelOverride,
+                    label = { it.label },
+                    onSelect = { motionChoice ->
+                        onChange { it.copy(theme = it.theme.copy(motionLevelOverride = motionChoice)) }
+                    },
+                )
+
+                val isDefault = settings == settings.resetGlassDefaults()
+                OutlinedButton(
+                    onClick = { onChange { it.resetGlassDefaults() } },
+                    enabled = !isDefault,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = "Reset to defaults",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> GlassOptionGroup(
+    title: String,
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            options.forEach { option ->
+                val isSelected = option == selected
+                val containerColor = if (isSelected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                }
+                val contentColor = if (isSelected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                }
+                val borderColor = if (isSelected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant
+                }
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(CircleShape)
+                        .background(containerColor)
+                        .border(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = borderColor,
+                            shape = CircleShape,
+                        )
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.RadioButton,
+                            onClick = { onSelect(option) },
+                        )
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = contentColor,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Text(
+                        text = label(option),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = contentColor,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

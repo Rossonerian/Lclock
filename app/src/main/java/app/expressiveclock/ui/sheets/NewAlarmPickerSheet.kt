@@ -56,6 +56,7 @@ fun NewAlarmPickerSheet(
     var dateText by rememberSaveable { mutableStateOf(initial.specificDate?.toString() ?: initial.invalidSpecificDate) }
     val specificDate = dateText?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
     var vibrate by rememberSaveable { mutableStateOf(initial.vibrate) }
+    var gradualVolume by rememberSaveable { mutableStateOf(initial.gradualVolume) }
     var soundUri by rememberSaveable { mutableStateOf(initial.soundUri) }
 
     val openSoundSelector = rememberAlarmSoundSelector(soundUri) { soundUri = it }
@@ -89,6 +90,7 @@ fun NewAlarmPickerSheet(
             days = days,
             weekOrder = weekStart.order(systemFirstDay()),
             vibrate = vibrate,
+            gradualVolume = gradualVolume,
             soundLabel = soundLabel,
             specificDate = specificDate,
             invalidSpecificDate = dateText != null && specificDate == null,
@@ -107,6 +109,7 @@ fun NewAlarmPickerSheet(
                 dateText = null
             },
             onVibrateChange = { vibrate = it },
+            onGradualVolumeChange = { gradualVolume = it },
             onSoundClick = openSoundSelector,
             onCancel = {
                 closeThen(onDismiss, dismissKeyboard)
@@ -121,6 +124,7 @@ fun NewAlarmPickerSheet(
                     invalidSpecificDate = dateText?.takeIf { specificDate == null },
                     enabled = true,
                     vibrate = vibrate,
+                    gradualVolume = gradualVolume,
                     soundUri = soundUri,
                 )
                 if (updated.dateIssue(java.time.ZonedDateTime.now()) == null) closeThen(action = { onSave(updated) })

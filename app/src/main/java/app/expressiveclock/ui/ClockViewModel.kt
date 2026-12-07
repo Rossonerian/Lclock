@@ -26,8 +26,10 @@ import app.expressiveclock.core.normalizedSchedule
 import app.expressiveclock.core.canEnable
 import app.expressiveclock.core.dateIssue
 import app.expressiveclock.core.preservingDismissal
+import app.expressiveclock.data.BootIdentity
 import app.expressiveclock.data.ClockSettings
 import app.expressiveclock.data.ClockStore
+import app.expressiveclock.data.DirectBootAlarmStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -128,7 +130,18 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
         // on launch is cheap and covers both without a separate first-run flag.
         viewModelScope.launch {
             Notifications.ensureChannels(ctx)
-            AlarmScheduler.scheduleAll(ctx, store.alarmsNow())
+            val currentAlarms = store.alarmsNow()
+            DirectBootAlarmStore.mirrorIfUnlocked(ctx, currentAlarms)
+            AlarmScheduler.scheduleAll(ctx, currentAlarms)
+            val recovery = store.recoverAfterBoot()
+            recovery.timer?.let {
+                if (recovery.timerChanged || it.state == TimerState.RUNNING) {
+                    TimerScheduler.sync(ctx, it)
+                }
+            }
+            if (recovery.stopwatchChanged) {
+                Notifications.showStopwatch(ctx, recovery.stopwatch)
+            }
         }
     }
 
@@ -278,12 +291,16 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
     fun startTimer(label: String = "Timer") = viewModelScope.launch {
         val total = draftDuration
         if (total.isZero) return@launch
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val nowWall = System.currentTimeMillis()
         val t = ClockTimer(
             id = store.nextId(),
             label = label,
             total = total,
             state = TimerState.RUNNING,
-            deadlineElapsedMillis = SystemClock.elapsedRealtime() + total.toMillis(),
+            deadlineElapsedMillis = nowElapsed + total.toMillis(),
+            bootCount = BootIdentity.currentBootCount(ctx),
+            deadlineWallMillis = nowWall + total.toMillis(),
         )
         timerDigits = ""
         store.putTimer(t)
@@ -292,10 +309,12 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pauseOrResumeTimer() = viewModelScope.launch {
         val t = store.timerNow() ?: return@launch
-        val now = SystemClock.elapsedRealtime()
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val nowWall = System.currentTimeMillis()
+        val bootCount = BootIdentity.currentBootCount(ctx)
         val next = when (t.state) {
-            TimerState.RUNNING -> t.copy(state = TimerState.PAUSED, pausedRemaining = t.remaining(now))
-            else -> t.copy(state = TimerState.RUNNING, deadlineElapsedMillis = now + t.pausedRemaining.toMillis())
+            TimerState.RUNNING -> t.pausedAt(nowElapsed, bootCount)
+            else -> t.resumedAt(nowElapsed, nowWall, bootCount)
         }
         store.putTimer(next)
         TimerScheduler.sync(ctx, next)
@@ -304,7 +323,16 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
     /** Add ten seconds to the elapsed-realtime deadline; overlay/notification add a minute. */
     fun addTenSeconds() = viewModelScope.launch {
         val t = store.timerNow() ?: return@launch
-        val next = t.withAddedSeconds(10)
+        val adjusted = t.withAddedSeconds(10)
+        val next = if (adjusted.state == TimerState.RUNNING && adjusted.deadlineWallMillis <= 0L) {
+            val nowElapsed = SystemClock.elapsedRealtime()
+            adjusted.copy(
+                bootCount = BootIdentity.currentBootCount(ctx),
+                deadlineWallMillis = System.currentTimeMillis() + adjusted.remaining(nowElapsed).toMillis(),
+            )
+        } else {
+            adjusted
+        }
         store.putTimer(next)
         TimerScheduler.sync(ctx, next)
     }
@@ -320,11 +348,7 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleStopwatch() {
         val sw = _stopwatch.value
         val now = SystemClock.elapsedRealtime()
-        val next = if (sw.running) {
-            sw.copy(running = false, accumulated = sw.elapsed(now))
-        } else {
-            sw.copy(running = true, startedAtElapsed = now)
-        }
+        val next = sw.toggledAt(now, BootIdentity.currentBootCount(ctx))
         _stopwatch.value = next
         viewModelScope.launch {
             store.putStopwatch(next)
@@ -347,7 +371,7 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun resetStopwatch() {
-        val next = Stopwatch()
+        val next = Stopwatch(bootCount = BootIdentity.currentBootCount(ctx))
         _stopwatch.value = next
         viewModelScope.launch {
             store.putStopwatch(next)

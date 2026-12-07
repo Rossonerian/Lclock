@@ -13,6 +13,8 @@ import androidx.core.app.NotificationManagerCompat
 import app.expressiveclock.R
 import app.expressiveclock.core.Alarm
 import app.expressiveclock.data.ClockStore
+import app.expressiveclock.data.DirectBootAlarmStore
+import app.expressiveclock.data.credentialStorageAvailable
 import java.time.Instant
 import java.time.ZoneId
 
@@ -46,9 +48,9 @@ internal object UpcomingAlarm {
             else manager.setWindow(AlarmManager.RTC_WAKEUP,whenMillis,60_000L,pi)
         }
     }
-    fun matches(alarm: Alarm, at: Long): Boolean {
+    fun matches(alarm: Alarm, at: Long, zone: ZoneId = ZoneId.systemDefault()): Boolean {
         if (!alarm.enabled || alarm.skippedOccurrenceMillis == at) return false
-        val before = Instant.ofEpochMilli(at - 1).atZone(ZoneId.systemDefault())
+        val before = Instant.ofEpochMilli(at - 1).atZone(zone)
         return alarm.nextFire(before)?.toInstant()?.toEpochMilli() == at
     }
     private fun show(context: Context, alarm: Alarm, at: Long) {
@@ -65,19 +67,27 @@ internal object UpcomingAlarm {
         try { NotificationManagerCompat.from(context).notify(tag(alarm.id),0,n) } catch (_: SecurityException) { }
     }
     suspend fun receive(context: Context, intent: Intent) {
-        val id = intent.getLongExtra(AlarmReceiver.EXTRA_ID,-1)
-        val at = intent.getLongExtra(AT,-1)
-        val store = ClockStore(context)
+        val id = intent.getLongExtra(AlarmReceiver.EXTRA_ID, -1)
+        val at = intent.getLongExtra(AT, -1)
+        val unlocked = context.credentialStorageAvailable()
         if (intent.action == SHOW) {
-            store.alarmsNow().firstOrNull { it.id == id }?.let { show(context,it,at) }
+            val alarms = if (unlocked) ClockStore(context).alarmsNow() else DirectBootAlarmStore.read(context)
+            alarms.firstOrNull { it.id == id }?.let { show(context, it, at) }
         } else {
-            val updated = store.updateAlarms { list -> list.map { alarm ->
-                if (alarm.id != id || !matches(alarm,at) || at <= System.currentTimeMillis()) alarm
-                else if (alarm.isOneShot) alarm.copy(enabled=false,snoozedUntilMillis=null,skippedOccurrenceMillis=at)
-                else alarm.copy(skippedOccurrenceMillis=at,skippedOccurrenceDate=Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate(),snoozedUntilMillis=null)
-            } }
-            hide(context,id)
-            updated.firstOrNull { it.id == id }?.let { AlarmScheduler.schedule(context,it) }
+            val transform: (List<Alarm>) -> List<Alarm> = { list ->
+                list.map { alarm ->
+                    if (alarm.id != id || !matches(alarm, at) || at <= System.currentTimeMillis()) alarm
+                    else if (alarm.isOneShot) alarm.copy(enabled = false, snoozedUntilMillis = null, skippedOccurrenceMillis = at)
+                    else alarm.copy(skippedOccurrenceMillis = at, skippedOccurrenceDate = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate(), snoozedUntilMillis = null)
+                }
+            }
+            val updated = if (unlocked) {
+                ClockStore(context).updateAlarms(transform)
+            } else {
+                DirectBootAlarmStore.update(context, transform)
+            }
+            hide(context, id)
+            updated.firstOrNull { it.id == id }?.let { AlarmScheduler.schedule(context, it) }
         }
     }
 }

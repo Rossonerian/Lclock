@@ -46,6 +46,7 @@ fun AlarmEditSheet(
     var dateText by rememberSaveable(initial.id) { mutableStateOf(initial.specificDate?.toString() ?: initial.invalidSpecificDate) }
     val specificDate = dateText?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
     var vibrate by rememberSaveable(initial.id) { mutableStateOf(initial.vibrate) }
+    var gradualVolume by rememberSaveable(initial.id) { mutableStateOf(initial.gradualVolume) }
     var soundUri by rememberSaveable(initial.id) { mutableStateOf(initial.soundUri) }
 
     val openSoundSelector = rememberAlarmSoundSelector(soundUri) { soundUri = it }
@@ -81,6 +82,7 @@ fun AlarmEditSheet(
             days = days,
             weekOrder = weekStart.order(systemFirstDay()),
             vibrate = vibrate,
+            gradualVolume = gradualVolume,
             soundLabel = soundLabel,
             specificDate = specificDate,
             invalidSpecificDate = dateText != null && specificDate == null,
@@ -99,6 +101,7 @@ fun AlarmEditSheet(
                 dateText = null
             },
             onVibrateChange = { vibrate = it },
+            onGradualVolumeChange = { gradualVolume = it },
             onSoundClick = openSoundSelector,
             onCancel = {
                 // Clear the card marker immediately, while retaining this sheet until hide ends.
@@ -119,6 +122,7 @@ fun AlarmEditSheet(
                     invalidSpecificDate = dateText?.takeIf { specificDate == null },
                     enabled = true,
                     vibrate = vibrate,
+                    gradualVolume = gradualVolume,
                     soundUri = soundUri,
                 )
                 if (updated.dateIssue(java.time.ZonedDateTime.now()) == null) {

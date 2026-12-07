@@ -1,6 +1,7 @@
 package app.expressiveclock.data
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -53,6 +54,13 @@ private const val TIMER_PRESET_SCHEMA_VERSION = 3
  * previous state rather than half of the new one. For the alarm list that is the difference between
  * an alarm that does not ring and an alarm list that cannot be parsed.
  */
+data class BootRecoveryResult(
+    val timer: ClockTimer?,
+    val stopwatch: Stopwatch,
+    val timerChanged: Boolean,
+    val stopwatchChanged: Boolean,
+)
+
 class ClockStore(private val context: Context) {
     // Do not initialize DataStore from Application/overlay collectors during Direct Boot.
     private val preferences = afterCredentialUnlock(context.credentialUnlocks()) {
@@ -78,7 +86,9 @@ class ClockStore(private val context: Context) {
     suspend fun timerNow(): ClockTimer? = timer.first()
 
     suspend fun putAlarms(list: List<Alarm>) {
-        context.unlockedPrefs().edit { it[KEY_ALARMS] = encodeAlarms(list) }
+        val normalized = list.map { it.normalizedSchedule() }
+        context.unlockedPrefs().edit { it[KEY_ALARMS] = encodeAlarms(normalized) }
+        DirectBootAlarmStore.mirrorIfUnlocked(context, normalized)
     }
 
     suspend fun updateAlarms(transform: (List<Alarm>) -> List<Alarm>): List<Alarm> {
@@ -87,6 +97,7 @@ class ClockStore(private val context: Context) {
             result = transform(p[KEY_ALARMS]?.let(::parseAlarms) ?: SEED_ALARMS).map { it.normalizedSchedule() }
             p[KEY_ALARMS] = encodeAlarms(result)
         }
+        DirectBootAlarmStore.mirrorIfUnlocked(context, result)
         return result
     }
 
@@ -107,6 +118,50 @@ class ClockStore(private val context: Context) {
 
     suspend fun putStopwatch(s: Stopwatch) {
         context.unlockedPrefs().edit { it[KEY_STOPWATCH] = encodeStopwatch(s) }
+    }
+
+    /**
+     * Reconciles persisted timer and stopwatch state against [currentBootCount].
+     *
+     * No-ops when neither entity changed (same boot or not running), avoiding unnecessary writes on
+     * wall-clock / timezone updates.
+     */
+    suspend fun recoverAfterBoot(
+        currentBootCount: Int = BootIdentity.currentBootCount(context),
+        nowElapsedMillis: Long = SystemClock.elapsedRealtime(),
+        nowWallMillis: Long = System.currentTimeMillis(),
+    ): BootRecoveryResult {
+        var outTimer: ClockTimer? = null
+        var outStopwatch = Stopwatch()
+        var timerChanged = false
+        var stopwatchChanged = false
+        context.unlockedPrefs().edit { p ->
+            val currentTimer = p[KEY_TIMER]?.let(::parseTimer)
+            val recoveredTimer = currentTimer?.recoverAfterBoot(
+                currentBootCount = currentBootCount,
+                nowElapsedMillis = nowElapsedMillis,
+                nowWallMillis = nowWallMillis,
+            )
+            if (recoveredTimer != null && recoveredTimer != currentTimer) {
+                p[KEY_TIMER] = encodeTimer(recoveredTimer)
+                timerChanged = true
+            }
+            outTimer = recoveredTimer
+
+            val currentSw = p[KEY_STOPWATCH]?.let(::parseStopwatch) ?: Stopwatch()
+            val recoveredSw = currentSw.recoverAfterBoot(currentBootCount)
+            if (recoveredSw != currentSw) {
+                p[KEY_STOPWATCH] = encodeStopwatch(recoveredSw)
+                stopwatchChanged = true
+            }
+            outStopwatch = recoveredSw
+        }
+        return BootRecoveryResult(
+            timer = outTimer,
+            stopwatch = outStopwatch,
+            timerChanged = timerChanged,
+            stopwatchChanged = stopwatchChanged,
+        )
     }
 
     /** Monotonic ids, so a rescheduled alarm never collides with a PendingIntent request code. */
@@ -263,6 +318,9 @@ internal fun Preferences.toSettings() = ClockSettings(
         overlayOffsetY = this[intPreferencesKey("overlayOffsetY")] ?: FACTORY_OVERLAY_OFFSET_Y,
         overlayWidthOffset = this[intPreferencesKey("overlayWidthOffset")] ?: FACTORY_OVERLAY_WIDTH_OFFSET,
         overlayHeightOffset = this[intPreferencesKey("overlayHeightOffset")] ?: FACTORY_OVERLAY_HEIGHT_OFFSET,
+        glassPreset = enumOr(this[stringPreferencesKey("glassPreset")], GlassPresetChoice.SOFT_FROST),
+        glassTierOverride = enumOr(this[stringPreferencesKey("glassTierOverride")], GlassTierChoice.AUTO),
+        motionLevelOverride = enumOr(this[stringPreferencesKey("motionLevelOverride")], MotionLevelChoice.SYSTEM),
     ),
     defaultStartupPage = enumOr(this[stringPreferencesKey("defaultStartupPage")], DefaultStartupPage.ALARMS),
     hasCompletedInitialSetup = this[booleanPreferencesKey("hasCompletedInitialSetup")] ?: false,
@@ -293,6 +351,9 @@ internal fun androidx.datastore.preferences.core.MutablePreferences.writeSetting
     this[intPreferencesKey("overlayOffsetY")] = s.theme.overlayOffsetY
     this[intPreferencesKey("overlayWidthOffset")] = s.theme.overlayWidthOffset
     this[intPreferencesKey("overlayHeightOffset")] = s.theme.overlayHeightOffset
+    this[stringPreferencesKey("glassPreset")] = s.theme.glassPreset.name
+    this[stringPreferencesKey("glassTierOverride")] = s.theme.glassTierOverride.name
+    this[stringPreferencesKey("motionLevelOverride")] = s.theme.motionLevelOverride.name
     IslandProfile.entries.forEach { profile ->
         val value = s.theme.calibration(profile)
         this[floatPreferencesKey("island_${profile.name}_x_dp")] = value.x
@@ -324,6 +385,7 @@ internal fun encodeAlarms(list: List<Alarm>) = JSONArray().apply {
                 .put("days", JSONArray(a.days.map { it.value }))
                 .put("enabled", a.enabled)
                 .put("vibrate", a.vibrate)
+                .put("gradualVolume", a.gradualVolume)
                 .apply { a.soundUri?.let { put("sound", it) } }
                 .apply { a.snoozedUntilMillis?.let { put("snoozed", it) } }
                 .apply { a.skippedOccurrenceMillis?.let { put("skippedOccurrence", it) } }
@@ -347,6 +409,7 @@ internal fun parseAlarms(s: String): List<Alarm> = runCatching {
             days = (0 until days.length()).map { DayOfWeek.of(days.getInt(it)) }.toSet(),
             enabled = o.optBoolean("enabled", true),
             vibrate = o.optBoolean("vibrate", true),
+            gradualVolume = o.optBoolean("gradualVolume", false),
             soundUri = o.optString("sound").takeIf { it.isNotEmpty() },
             snoozedUntilMillis = o.optLong("snoozed").takeIf { it > 0L },
             skippedOccurrenceMillis = o.optLong("skippedOccurrence").takeIf { it > 0L },
@@ -487,16 +550,18 @@ internal fun parseCities(s: String): List<WorldCity> = runCatching {
     }
 }.getOrDefault(emptyList())
 
-private fun encodeTimer(t: ClockTimer) = JSONObject()
+internal fun encodeTimer(t: ClockTimer) = JSONObject()
     .put("id", t.id)
     .put("label", t.label)
     .put("total", t.total.toMillis())
     .put("state", t.state.name)
     .put("deadline", t.deadlineElapsedMillis)
     .put("paused", t.pausedRemaining.toMillis())
+    .put("bootCount", t.bootCount)
+    .put("deadlineWall", t.deadlineWallMillis)
     .toString()
 
-private fun parseTimer(s: String): ClockTimer? = runCatching {
+internal fun parseTimer(s: String): ClockTimer? = runCatching {
     val o = JSONObject(s)
     ClockTimer(
         id = o.getLong("id"),
@@ -505,13 +570,17 @@ private fun parseTimer(s: String): ClockTimer? = runCatching {
         state = enumOr(o.getString("state"), TimerState.IDLE),
         deadlineElapsedMillis = o.getLong("deadline"),
         pausedRemaining = Duration.ofMillis(o.getLong("paused")),
+        bootCount = o.optInt("bootCount", 0),
+        deadlineWallMillis = o.optLong("deadlineWall", 0L),
     )
 }.getOrNull()
 
-private fun encodeStopwatch(s: Stopwatch) = JSONObject()
+internal fun encodeStopwatch(s: Stopwatch) = JSONObject()
     .put("running", s.running)
     .put("startedAt", s.startedAtElapsed)
     .put("accumulated", s.accumulated.toMillis())
+    .put("bootCount", s.bootCount)
+    .put("recoveredFromReboot", s.recoveredFromReboot)
     .put(
         "laps",
         JSONArray().apply {
@@ -526,7 +595,7 @@ private fun encodeStopwatch(s: Stopwatch) = JSONObject()
     )
     .toString()
 
-private fun parseStopwatch(s: String): Stopwatch = runCatching {
+internal fun parseStopwatch(s: String): Stopwatch = runCatching {
     val o = JSONObject(s)
     val laps = o.getJSONArray("laps")
     Stopwatch(
@@ -537,5 +606,7 @@ private fun parseStopwatch(s: String): Stopwatch = runCatching {
             val l = laps.getJSONObject(it)
             Lap(l.getInt("i"), Duration.ofMillis(l.getLong("split")), Duration.ofMillis(l.getLong("total")))
         },
+        bootCount = o.optInt("bootCount", 0),
+        recoveredFromReboot = o.optBoolean("recoveredFromReboot", false),
     )
 }.getOrDefault(Stopwatch())

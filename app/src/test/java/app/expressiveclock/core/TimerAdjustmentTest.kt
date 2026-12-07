@@ -24,4 +24,20 @@ class TimerAdjustmentTest {
         assertEquals(123L, next.deadlineElapsedMillis)
         assertEquals(TimerState.PAUSED, next.state)
     }
+    @Test fun runningAdjustmentExtendsWallDeadlineWhenSetAndKeepsZeroWhenUnset() {
+        val withWall = ClockTimer(
+            id = 1,
+            label = "Test",
+            total = Duration.ofSeconds(10),
+            state = TimerState.RUNNING,
+            deadlineElapsedMillis = 10_000L,
+            bootCount = 3,
+            deadlineWallMillis = 1_000_000L,
+        ).withAddedSeconds(10)
+        assertEquals(20_000L, withWall.deadlineElapsedMillis)
+        assertEquals(1_010_000L, withWall.deadlineWallMillis)
+
+        val legacy = ClockTimer(1, "Legacy", Duration.ofSeconds(10), TimerState.RUNNING, 10_000L).withAddedSeconds(10)
+        assertEquals(0L, legacy.deadlineWallMillis)
+    }
 }

@@ -3,13 +3,65 @@ package app.expressiveclock.alarm
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
-import app.expressiveclock.core.canDeliverDateOccurrence
+import app.expressiveclock.core.Alarm
 import app.expressiveclock.core.TimerState
+import app.expressiveclock.core.canDeliverDateOccurrence
 import app.expressiveclock.data.ClockStore
+import app.expressiveclock.data.DirectBootAlarmStore
+import app.expressiveclock.data.credentialStorageAvailable
+import java.time.Instant
+import java.time.ZonedDateTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+
+internal data class AlarmFireResult(
+    val updatedAlarms: List<Alarm>,
+    val firingAlarm: Alarm? = null,
+    val expiredDate: Boolean = false,
+)
+
+/**
+ * Pure alarm-fire state transition shared between unlocked [ClockStore] and locked
+ * [DirectBootAlarmStore] paths. Idempotent for repeated [at] deliveries.
+ */
+internal fun applyAlarmFire(
+    list: List<Alarm>,
+    id: Long,
+    at: Long,
+    now: ZonedDateTime = ZonedDateTime.now(),
+): AlarmFireResult {
+    var firing: Alarm? = null
+    var expiredDate = false
+    val updated = list.map { alarm ->
+        if (alarm.id != id || !alarm.enabled || (at > 0 && !UpcomingAlarm.matches(alarm, at, now.zone))) {
+            alarm
+        } else if (!alarm.canDeliverDateOccurrence(at, now)) {
+            expiredDate = true
+            alarm.copy(
+                enabled = false,
+                snoozedUntilMillis = null,
+                skippedOccurrenceMillis = at.takeIf { it > 0 },
+                skippedOccurrenceDate = alarm.specificDate,
+            )
+        } else {
+            firing = alarm
+            alarm.copy(
+                enabled = !alarm.isOneShot,
+                snoozedUntilMillis = null,
+                skippedOccurrenceMillis = at.takeIf { it > 0 } ?: alarm.skippedOccurrenceMillis,
+                skippedOccurrenceDate = if (at > 0) {
+                    Instant.ofEpochMilli(at).atZone(now.zone).toLocalDate()
+                } else {
+                    now.toLocalDate()
+                },
+            )
+        }
+    }
+    return AlarmFireResult(updatedAlarms = updated, firingAlarm = firing, expiredDate = expiredDate)
+}
 
 /**
  * Handles exact alarm firings and timer expiries from `AlarmManager`.
@@ -39,26 +91,24 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 
     private suspend fun fire(context: Context, id: Long, at: Long) {
-        val store = ClockStore(context)
         if (at > System.currentTimeMillis() + 1000) return
-        var firing: app.expressiveclock.core.Alarm? = null
-        var expiredDate = false
-        val cleared = store.updateAlarms { list -> list.map { alarm ->
-            if (alarm.id != id || !alarm.enabled || (at > 0 && !UpcomingAlarm.matches(alarm, at))) alarm
-            else if (!alarm.canDeliverDateOccurrence(at, java.time.ZonedDateTime.now())) {
-                expiredDate = true
-                alarm.copy(enabled = false, snoozedUntilMillis = null,
-                    skippedOccurrenceMillis = at.takeIf { it > 0 }, skippedOccurrenceDate = alarm.specificDate)
-            } else {
-                firing = alarm
-                alarm.copy(enabled = !alarm.isOneShot, snoozedUntilMillis = null, skippedOccurrenceMillis = at.takeIf { it > 0 } ?: alarm.skippedOccurrenceMillis,
-                    skippedOccurrenceDate = if (at > 0) java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-                        else java.time.LocalDate.now())
+        var outcome: AlarmFireResult? = null
+        val cleared = if (context.credentialStorageAvailable()) {
+            ClockStore(context).updateAlarms { list ->
+                applyAlarmFire(list, id, at).also { outcome = it }.updatedAlarms
             }
-        } }
-        if (expiredDate) { AlarmScheduler.cancel(context, id); return }
-        val alarm = firing ?: return
-        UpcomingAlarm.hide(context,id)
+        } else {
+            DirectBootAlarmStore.update(context) { list ->
+                applyAlarmFire(list, id, at).also { outcome = it }.updatedAlarms
+            }
+        }
+        val result = outcome ?: return
+        if (result.expiredDate) {
+            AlarmScheduler.cancel(context, id)
+            return
+        }
+        val alarm = result.firingAlarm ?: return
+        UpcomingAlarm.hide(context, id)
         cleared.firstOrNull { it.id == id }?.let { AlarmScheduler.schedule(context, it) }
 
         ContextCompat.startForegroundService(
@@ -71,10 +121,11 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 
     private suspend fun timerExpired(context: Context) {
+        if (!context.credentialStorageAvailable()) return
         val store = ClockStore(context)
         val timer = store.timerNow() ?: return
         if (timer.state != TimerState.RUNNING ||
-            timer.remaining(android.os.SystemClock.elapsedRealtime()).toMillis() > 1000) return
+            timer.remaining(SystemClock.elapsedRealtime()).toMillis() > 1000) return
         // Mark the timer as FINISHED so the full-screen finished screen is presented in the app
         store.putTimer(timer.copy(state = TimerState.FINISHED))
         Notifications.hideTimer(context)

@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Label
 import androidx.compose.material.icons.outlined.MusicNote
@@ -179,6 +180,8 @@ fun AlarmPickerSheetContent(
     specificDate: java.time.LocalDate? = null,
     invalidSpecificDate: Boolean = false,
     onSpecificDateChange: (java.time.LocalDate?) -> Unit = {},
+    gradualVolume: Boolean = false,
+    onGradualVolumeChange: (Boolean) -> Unit = {},
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val density = LocalDensity.current
@@ -334,8 +337,10 @@ fun AlarmPickerSheetContent(
         AlarmOptionsCard(
             soundLabel = soundLabel,
             vibrate = vibrate,
+            gradualVolume = gradualVolume,
             onSoundClick = onSoundClick,
             onVibrateChange = onVibrateChange,
+            onGradualVolumeChange = onGradualVolumeChange,
         )
 
 
@@ -668,9 +673,17 @@ private fun AlarmNameCard(label: String, onLabelChange: (String) -> Unit, clearD
 private fun AlarmOptionsCard(
     soundLabel: String,
     vibrate: Boolean,
+    gradualVolume: Boolean,
     onSoundClick: () -> Unit,
     onVibrateChange: (Boolean) -> Unit,
+    onGradualVolumeChange: (Boolean) -> Unit,
 ) {
+    val switchColors = SwitchDefaults.colors(
+        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+        checkedTrackColor = MaterialTheme.colorScheme.primary,
+        uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    )
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -709,7 +722,7 @@ private fun AlarmOptionsCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp)
                 .height(48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -720,12 +733,28 @@ private fun AlarmOptionsCard(
             Switch(
                 checked = vibrate,
                 onCheckedChange = onVibrateChange,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                    checkedTrackColor = MaterialTheme.colorScheme.primary,
-                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                ),
+                colors = switchColors,
+            )
+        }
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .30f),
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp)
+                .height(48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OptionIconBubble(Icons.AutoMirrored.Outlined.VolumeUp)
+            Spacer(Modifier.width(12.dp))
+            Text("Gradual volume", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.weight(1f))
+            Switch(
+                checked = gradualVolume,
+                onCheckedChange = onGradualVolumeChange,
+                colors = switchColors,
             )
         }
     }

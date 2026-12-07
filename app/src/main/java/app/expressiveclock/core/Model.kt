@@ -21,6 +21,8 @@ data class Alarm(
     val days: Set<DayOfWeek> = emptySet(),
     val enabled: Boolean = true,
     val vibrate: Boolean = true,
+    /** Ease this alarm's ringtone from quiet to full instead of starting at full volume. */
+    val gradualVolume: Boolean = false,
     /** A `content://` ringtone URI, or null for the system default alarm sound. */
     val soundUri: String? = null,
     /**
@@ -172,6 +174,8 @@ data class ClockTimer(
     val state: TimerState = TimerState.IDLE,
     val deadlineElapsedMillis: Long = 0L,
     val pausedRemaining: Duration = total,
+    val bootCount: Int = 0,
+    val deadlineWallMillis: Long = 0L,
 ) {
     fun remaining(nowElapsedMillis: Long): Duration = when (state) {
         TimerState.RUNNING ->
@@ -183,6 +187,52 @@ data class ClockTimer(
     fun fractionLeft(nowElapsedMillis: Long): Float {
         val t = total.toMillis().coerceAtLeast(1L)
         return (remaining(nowElapsedMillis).toMillis().toFloat() / t).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Reconciles a running timer after a device reboot.
+     *
+     * On the same boot ([bootCount] == [currentBootCount]), this returns `this` unchanged so wall
+     * clock or DST adjustments never affect an active countdown. Across a reboot, remaining time
+     * is derived from [deadlineWallMillis] and clamped to `[0, total]`.
+     */
+    fun recoverAfterBoot(
+        currentBootCount: Int,
+        nowElapsedMillis: Long,
+        nowWallMillis: Long,
+    ): ClockTimer {
+        if (state != TimerState.RUNNING || bootCount == currentBootCount) return this
+        val remainingMillis = deadlineWallMillis - nowWallMillis
+        if (remainingMillis <= 0L) {
+            return copy(
+                state = TimerState.FINISHED,
+                pausedRemaining = Duration.ZERO,
+                bootCount = currentBootCount,
+            )
+        }
+        val clampedRemaining = remainingMillis.coerceAtMost(total.toMillis().coerceAtLeast(0L))
+        return copy(
+            deadlineElapsedMillis = nowElapsedMillis + clampedRemaining,
+            deadlineWallMillis = nowWallMillis + clampedRemaining,
+            bootCount = currentBootCount,
+        )
+    }
+
+    fun pausedAt(nowElapsedMillis: Long, bootCount: Int): ClockTimer = copy(
+        state = TimerState.PAUSED,
+        pausedRemaining = remaining(nowElapsedMillis),
+        deadlineWallMillis = 0L,
+        bootCount = bootCount,
+    )
+
+    fun resumedAt(nowElapsedMillis: Long, nowWallMillis: Long, bootCount: Int): ClockTimer {
+        val remainingMillis = pausedRemaining.toMillis().coerceAtLeast(0L)
+        return copy(
+            state = TimerState.RUNNING,
+            deadlineElapsedMillis = nowElapsedMillis + remainingMillis,
+            deadlineWallMillis = nowWallMillis + remainingMillis,
+            bootCount = bootCount,
+        )
     }
 }
 
@@ -201,6 +251,8 @@ data class Stopwatch(
     val startedAtElapsed: Long = 0L,
     val accumulated: Duration = Duration.ZERO,
     val laps: List<Lap> = emptyList(),
+    val bootCount: Int = 0,
+    val recoveredFromReboot: Boolean = false,
 ) {
     fun elapsed(nowElapsedMillis: Long): Duration =
         if (running) {
@@ -208,6 +260,38 @@ data class Stopwatch(
             accumulated.plusMillis(diff)
         } else {
             accumulated
+        }
+
+    /**
+     * Pauses a running stopwatch honestly after a device reboot so resetting `elapsedRealtime`
+     * cannot produce bogus elapsed totals. Keeps [accumulated] and [laps].
+     */
+    fun recoverAfterBoot(currentBootCount: Int): Stopwatch =
+        if (running && bootCount != currentBootCount) {
+            copy(
+                running = false,
+                recoveredFromReboot = true,
+                bootCount = currentBootCount,
+            )
+        } else {
+            this
+        }
+
+    fun toggledAt(nowElapsedMillis: Long, bootCount: Int): Stopwatch =
+        if (running) {
+            copy(
+                running = false,
+                accumulated = elapsed(nowElapsedMillis),
+                bootCount = bootCount,
+                recoveredFromReboot = false,
+            )
+        } else {
+            copy(
+                running = true,
+                startedAtElapsed = nowElapsedMillis,
+                bootCount = bootCount,
+                recoveredFromReboot = false,
+            )
         }
 
     val fastest: Int? get() = laps.minByOrNull { it.split }?.index?.takeIf { laps.size > 1 }

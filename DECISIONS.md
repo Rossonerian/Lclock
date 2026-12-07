@@ -234,3 +234,19 @@ the source is named explicitly.
 - **Verification / reversibility**: Gated on `assembleDebug` and `testDebugUnitTest` (172 tests);
   native rendering fix itself requires on-device re-verification, which is the next task. Reversible
   by restoring the single-root-Box layout, which also restores the crash.
+
+## D19 — V0 Verification Scope & Unprivileged Shell Limits (2026-12-07)
+
+- **Decision**: Verify V0 using `./gradlew assembleDebug testDebugUnitTest --console=plain` (48 suites /
+  215 JVM tests), `python3 -m unittest discover -s tests -v` (12 tests), and both provisioned AVDs
+  (`lclock_api35` FULL tier and `lclock_api30` MINIMAL tier). Stage the verified debug APK at
+  `~/Downloads/ExpressiveClock-debug.apk`. Do not fabricate or skip-claim physical-device checks when
+  `5B271XEBF3XDF0` is `unauthorized`/detached.
+- **Rationale**: Protected system broadcasts (`SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED` from
+  shell `uid=2000`) throw `SecurityException`, and on API 33+ `USE_EXACT_ALARM` (`AndroidManifest.xml:14`)
+  keeps `AlarmManager.canScheduleExactAlarms()` true. Therefore, live banner verification on API 35
+  used `cmd appops set app.expressiveclock.debug USE_FULL_SCREEN_INTENT ignore` + `ON_RESUME`, while
+  exact-alarm permission fallback logic and Direct Boot/reboot recovery remain covered by JVM unit tests
+  and `dumpsys alarm` / `am kill` / Doze checks.
+- **Reversibility**: Operational/verification record only; re-running on an authorized physical device
+  or API 31–32 emulator can supplement `TESTING.md` without code changes.

@@ -119,6 +119,7 @@
         <activity
             android:name=".alarm.AlarmRingActivity"
             android:exported="false"
+            android:directBootAware="true"
             android:launchMode="singleInstance"
             android:excludeFromRecents="true"
             android:turnScreenOn="true"
@@ -129,6 +130,7 @@
         <service
             android:name=".alarm.AlarmService"
             android:exported="false"
+            android:directBootAware="true"
             android:foregroundServiceType="@integer/alarm_foreground_service_type" />
 
         <service
@@ -158,14 +160,19 @@
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
 
         <receiver
             android:name=".alarm.AlarmReceiver"
-            android:exported="false" />
+            android:exported="false"
+            android:directBootAware="true" />
 
-        <receiver android:name=".alarm.ClockActionReceiver" android:exported="false" />
+        <receiver
+            android:name=".alarm.ClockActionReceiver"
+            android:exported="false"
+            android:directBootAware="true" />
 
         <!--
           The clock widget. exported="false" is correct: every one of these broadcasts comes from

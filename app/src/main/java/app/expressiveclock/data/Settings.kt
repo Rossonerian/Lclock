@@ -1,6 +1,10 @@
 package app.expressiveclock.data
 
 import app.expressiveclock.alarm.Notifications
+import app.expressiveclock.design.glass.GlassPresets
+import app.expressiveclock.design.glass.GlassStyle
+import app.expressiveclock.design.glass.GlassTier
+import app.expressiveclock.design.motion.MotionLevel
 import app.expressiveclock.ui.theme.Palette
 import java.time.DayOfWeek
 
@@ -17,7 +21,42 @@ data class ClockSettings(
     val theme: ThemeSettings = ThemeSettings(),
     val defaultStartupPage: DefaultStartupPage = DefaultStartupPage.ALARMS,
     val hasCompletedInitialSetup: Boolean = false,
-)
+) {
+    /** Resets theme & Liquid Glass/motion appearance settings while preserving overlay calibration. */
+    fun resetAppearanceDefaults(): ClockSettings = copy(
+        theme = theme.copy(
+            dynamicColor = true,
+            palette = Palette.CONCEPT,
+            darkMode = DarkMode.SYSTEM,
+            amoledBlack = false,
+            glassPreset = GlassPresetChoice.SOFT_FROST,
+            glassTierOverride = GlassTierChoice.AUTO,
+            motionLevelOverride = MotionLevelChoice.SYSTEM,
+        ),
+    )
+
+    /** Resets only the Liquid Glass & motion customization fields to defaults. */
+    fun resetGlassDefaults(): ClockSettings = copy(
+        theme = theme.copy(
+            glassPreset = GlassPresetChoice.SOFT_FROST,
+            glassTierOverride = GlassTierChoice.AUTO,
+            motionLevelOverride = MotionLevelChoice.SYSTEM,
+        ),
+    )
+
+    /** Resets alarm, world clock, timer, and startup-page preferences to defaults. */
+    fun resetClockDefaults(): ClockSettings = copy(
+        alarms = AlarmSettings(),
+        world = WorldClockSettings(),
+        timers = TimerSettings(),
+        defaultStartupPage = DefaultStartupPage.ALARMS,
+    )
+
+    /** Resets all preferences to defaults while preserving initial-setup completion. */
+    fun resetAllDefaults(): ClockSettings = ClockSettings(
+        hasCompletedInitialSetup = hasCompletedInitialSetup,
+    )
+}
 
 data class AlarmSettings(
     /** How long a ringing alarm keeps ringing before it gives up. */
@@ -77,7 +116,52 @@ data class ThemeSettings(
     val overlayOffsetY: Int = FACTORY_OVERLAY_OFFSET_Y,
     val overlayWidthOffset: Int = FACTORY_OVERLAY_WIDTH_OFFSET,
     val overlayHeightOffset: Int = FACTORY_OVERLAY_HEIGHT_OFFSET,
+    val glassPreset: GlassPresetChoice = GlassPresetChoice.SOFT_FROST,
+    val glassTierOverride: GlassTierChoice = GlassTierChoice.AUTO,
+    val motionLevelOverride: MotionLevelChoice = MotionLevelChoice.SYSTEM,
 )
+
+enum class GlassPresetChoice(val label: String) {
+    CLEAR("Clear Glass"),
+    SOFT_FROST("Soft Frost"),
+    SMOKED("Smoked Glass"),
+    PRISMATIC("Prismatic");
+
+    fun toGlassStyle(): GlassStyle = when (this) {
+        CLEAR -> GlassPresets.ClearGlass
+        SOFT_FROST -> GlassPresets.SoftFrost
+        SMOKED -> GlassPresets.SmokedGlass
+        PRISMATIC -> GlassPresets.Prismatic
+    }
+}
+
+enum class GlassTierChoice(val label: String) {
+    AUTO("Auto"),
+    FULL("Full"),
+    REDUCED("Reduced"),
+    MINIMAL("Minimal");
+
+    fun toGlassTierOrNull(): GlassTier? = when (this) {
+        AUTO -> null
+        FULL -> GlassTier.FULL
+        REDUCED -> GlassTier.REDUCED
+        MINIMAL -> GlassTier.MINIMAL
+    }
+}
+
+enum class MotionLevelChoice(val label: String) {
+    SYSTEM("System"),
+    STANDARD("Standard"),
+    REDUCED("Reduced"),
+    MINIMAL("Minimal");
+
+    fun toMotionLevelOrNull(): MotionLevel? = when (this) {
+        SYSTEM -> null
+        STANDARD -> MotionLevel.STANDARD
+        REDUCED -> MotionLevel.REDUCED
+        MINIMAL -> MotionLevel.MINIMAL
+    }
+}
 
 enum class DarkMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
 

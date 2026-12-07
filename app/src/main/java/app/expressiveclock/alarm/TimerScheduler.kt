@@ -26,7 +26,7 @@ object TimerScheduler {
         val pi = expiryIntent(context)
         am.cancel(pi)
 
-        if (timer == null) {
+        if (timer == null || timer.state == TimerState.FINISHED || timer.state == TimerState.IDLE) {
             Notifications.hideTimer(context)
             return
         }

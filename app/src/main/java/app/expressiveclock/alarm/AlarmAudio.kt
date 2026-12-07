@@ -9,12 +9,14 @@ import android.util.Log
 import app.expressiveclock.R
 import kotlinx.coroutines.*
 
-/** Shared by preview and foreground ringing; never changes alarm volume or DND. */
+/** Shared by preview and foreground ringing; never changes the system alarm volume or DND. */
 internal class AlarmAudio(private val context: Context, private val looping: Boolean = true) {
     private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
     private val audio = context.getSystemService(AudioManager::class.java)
     private var focus: AudioFocusRequest? = null
+    private var gradualVolume = false
+    private var rampDurationMs = VolumeRamp.DEFAULT_DURATION_MS
     var onFinished: (() -> Unit)? = null
     var onStarted: ((String) -> Unit)? = null
     var onFallback: (() -> Unit)? = null
@@ -37,6 +39,17 @@ internal class AlarmAudio(private val context: Context, private val looping: Boo
             media.setAudioAttributes(attributes)
             media.isLooping = looping
             val handler = Handler(Looper.getMainLooper())
+            // Scales only this player (0..1 per channel); the USAGE_ALARM stream level is untouched.
+            val ramp = VolumeRampScheduler(object : VolumeSink {
+                override fun setVolume(volume: Float) { runCatching { media.setVolume(volume, volume) } }
+            }, object : RampTicker {
+                override fun schedule(delayMs: Long, action: () -> Unit): Any {
+                    val step = Runnable(action)
+                    handler.postDelayed(step, delayMs)
+                    return step
+                }
+                override fun cancel(token: Any) { handler.removeCallbacks(token as Runnable) }
+            })
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
             var onFailure: (() -> Unit)? = null
             var timeout: Runnable? = null
@@ -67,15 +80,32 @@ internal class AlarmAudio(private val context: Context, private val looping: Boo
                         } finally { runCatching { descriptor?.close() } }
                     }
                 }
-                override fun start() { runCatching { media.start(); Log.i("AlarmAudio", "Playback started on alarm stream"); onStarted?.invoke(source) }.onFailure { onFallback?.invoke(); onFailure?.invoke() } }
-                override fun pause() { runCatching { media.pause() } }
-                override fun release() { timeout?.let(handler::removeCallbacks); scope.cancel(); media.release() }
+                override fun start() {
+                    runCatching {
+                        // Set the first level before playback so a gradual alarm never opens loud.
+                        ramp.start(targetVolume = 1f, enabled = gradualVolume, durationMs = rampDurationMs)
+                        media.start()
+                        Log.i("AlarmAudio", "Playback started on alarm stream")
+                        onStarted?.invoke(source)
+                    }.onFailure { onFallback?.invoke(); onFailure?.invoke() }
+                }
+                override fun pause() { runCatching { media.pause(); ramp.stop() } }
+                override fun release() { ramp.stop(); timeout?.let(handler::removeCallbacks); scope.cancel(); media.release() }
             }
         }
         override fun exhausted() { Log.e("AlarmAudio", "No playable alarm source"); onFallback?.invoke() }
     })
-    fun play(uri: String?) {
+
+    /**
+     * [gradualVolume] is the ringing alarm's per-alarm flag; pass it from the ringer so the ramp
+     * runs only for that alarm. Preview callers use the default and keep instant full volume.
+     * Vibration remains the ringer's responsibility and is unaffected by this choice.
+     */
+    fun play(uri: String?, gradualVolume: Boolean = false,
+             rampDurationMs: Long = VolumeRamp.DEFAULT_DURATION_MS) {
         if (uri == app.expressiveclock.data.SILENT) { stop(); return }
+        this.gradualVolume = gradualVolume
+        this.rampDurationMs = rampDurationMs
         playback.play(listOfNotNull(uri,
             runCatching { RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_ALARM)?.toString() }.getOrNull(),
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)?.toString(),

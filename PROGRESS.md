@@ -170,12 +170,51 @@ on disk; **IN PROGRESS** = work started, not complete; **NOT MEASURED** = no exe
 - **NEXT TASK**: T1.8 (backdrop layering crash fix).
 
 ### TASK T1.8 — Backdrop layering crash fix (D18)
-- **STATUS**: IMPLEMENTED (build + unit-tested); device re-verification pending.
+- **STATUS**: IMPLEMENTED (build + unit-tested); verified on API 35 & API 30 emulators
 - **FILES CHANGED**: `GlassBackgroundField.kt` (and related glass component files).
 - **SUMMARY**: Moved `layerBackdrop` into a background-only `Box` with glass elements as
   siblings, resolving the backdrop layering crash without altering visual design.
 - **COMMANDS RUN**: `./gradlew assembleDebug --console=plain`,
   `./gradlew testDebugUnitTest --console=plain`.
 - **RESULTS**: Build successful; 172 tests / 0 failures.
-- **KNOWN ISSUES**: On-device re-verification of the crash fix still pending.
-- **NEXT TASK**: T1.10 (commit + push).
+- **KNOWN ISSUES**: None.
+- **NEXT TASK**: M2–M6 V0 completion & verification.
+
+---
+
+## MILESTONE: M2–M6 — V0 Completion & Verification
+
+### TASK V0.1 — M2/M3/M4/M5/M6 implementation & V0 verification gate
+- **STATUS**: VERIFIED ON EMULATORS (`lclock_api35`, `lclock_api30`) + UNIT-TESTED; ready for user manual testing
+- **FILES CHANGED**:
+  - M3 Alarm reliability: `app/src/main/AndroidManifest.xml`, `AlarmAudio.kt`, `AlarmReceiver.kt`,
+    `AlarmRingActivity.kt`, `AlarmService.kt`, `BootReceiver.kt`, `ClockActionReceiver.kt`,
+    `UpcomingAlarm.kt`, `VolumeRamp.kt` (new), `VolumeRampScheduler.kt` (new),
+    `DirectBootAlarmStore.kt` (new), `AlarmsScreen.kt`, `AlarmEditSheet.kt`, `AlarmPickerUi.kt`,
+    `NewAlarmPickerSheet.kt`, plus tests (`AlarmReliabilityStateTest.kt`,
+    `AlarmScheduleDstAndWeekdaysTest.kt`, `DirectBootAlarmStoreTest.kt`, `VolumeRampTest.kt`).
+  - M4/M5 Core, Data & Timers: `Model.kt`, `TimerAdjustment.kt`, `BootIdentity.kt` (new),
+    `ClockStore.kt`, `Settings.kt`, `TimerScheduler.kt`, `ClockViewModel.kt`, plus tests
+    (`TimerAdjustmentTest.kt`, `RebootRecoveryTest.kt`, `SettingsPersistenceTest.kt`,
+    `TimerStopwatchCodecTest.kt`).
+  - M2/M4/M5/M6 UI, Glass & Widgets: `GlassBackgroundField.kt`, `GlassDock.kt`, `ClockApp.kt`,
+    `SettingsScreen.kt`, `StopwatchScreen.kt`, `ClockWidgetConfigActivity.kt`, plus tests
+    (`StartupNavigationTest.kt`, `WideClockPagesTest.kt`).
+  - Verification docs: `TESTING.md`, `PROGRESS.md`, `DECISIONS.md`.
+- **SUMMARY**:
+  - Completed M2 `Tab`/`DockDestinationTabs`/`WideClockPages` alignment and sibling `GlassBackgroundField` inside `layerBackdrop`.
+  - Completed M3 gradual volume, Direct Boot alarm storage + reconciliation, `SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED` receiver, API 34+ `canUseFullScreenIntent()` fallback, and `AlarmsScreen` degraded-path banner.
+  - Completed M4 `BootIdentity` + `ClockTimer.recoverAfterBoot` + `Stopwatch.recoverAfterBoot` + UI reboot chip.
+  - Completed M5 `glassPreset` / `glassTierOverride` / `motionLevelOverride` + section reset helpers + Settings live preview & controls.
+  - Completed M6 widget audit (`updatePeriodMillis=0`, host-ticked views, `committing` re-entrancy guard).
+  - Staged verified APK at `~/Downloads/ExpressiveClock-debug.apk` (35M).
+- **COMMANDS RUN / RESULTS**:
+  - `./gradlew assembleDebug testDebugUnitTest --console=plain` → `EXIT=0` (`BUILD SUCCESSFUL in 22s`); **48 suites / 215 tests / 0 failures / 0 errors / 0 skipped**.
+  - `python3 -m unittest discover -s tests -v` → `EXIT=0` (`Ran 12 tests in 0.019s`, `OK`).
+  - `lclock_api35` (API 35, FULL tier): installed APK, 0 crashes, verified 4 dock tabs, Settings `Liquid Glass & Motion` preview & `Prismatic` preset, `Full-screen alarms off` degraded banner, `dumpsys alarm` count/toggle consistency, timer `am kill` persistence, Doze `force-idle`/`unforce`, timezone change, and 0 background `gfxinfo` frames.
+  - `lclock_api30` (API 30, MINIMAL tier): installed APK, 0 crashes, verified Clock + Stopwatch running, `dumpsys alarm`, and 0 background `gfxinfo` frames.
+- **KNOWN ISSUES / LIMITATIONS**:
+  - Physical phone `5B271XEBF3XDF0` was `unauthorized` and detached during verification (not tested on physical hardware).
+  - Real `adb reboot` Direct Boot pre-unlock firing, live ringing audio, and API 31–32 `SCHEDULE_EXACT_ALARM` revocation banner were not triggered live on emulator (covered by unit tests).
+  - Foreground SwiftShader software rendering (`-gpu swiftshader_indirect`) showed expected high CPU frame times (50th pct 1950ms); backgrounded frame count was 0 on both APIs.
+- **NEXT TASK**: User manual review/testing of `~/Downloads/ExpressiveClock-debug.apk`, then user-approved commit/push.
