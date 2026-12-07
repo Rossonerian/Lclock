@@ -17,15 +17,21 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.expressiveclock.design.motion.LocalMotionLevel
-import app.expressiveclock.design.motion.MotionIntent
 import app.expressiveclock.design.motion.MotionLevel
+import app.expressiveclock.design.motion.MotionIntent
 import app.expressiveclock.design.motion.MotionTokens
+import app.expressiveclock.design.motion.animateBackgroundDrift
 import app.expressiveclock.design.motion.motionTween
 
 /**
  * A quiet, slowly drifting gradient field that gives Backdrop something real to sample.
  *
- * The drift is a decorative MotionIntent, so it is dropped entirely at [MotionLevel.MINIMAL].
+ * The drift is decorative atmosphere, not state feedback: it animates ONLY at
+ * [MotionLevel.STANDARD], on a several-second [MotionTokens.BackgroundDrift] cycle. At REDUCED
+ * and MINIMAL the field is static (no coroutine loop at all) — halving a 420 ms loop would make
+ * it faster, not calmer, and MINIMAL must not spin a snap-spec loop. The decision is the pure
+ * [animateBackgroundDrift] seam, so MotionSpecs' REDUCED mapping stays correct for feedback.
+ *
  * It is also lifecycle-aware: the animation coroutine only exists while the owner is at least
  * STARTED, so no infinite animation keeps running off-screen.
  */
@@ -38,8 +44,13 @@ fun GlassBackgroundField(modifier: Modifier = Modifier) {
 
     val phase = remember { Animatable(0f) }
     LaunchedEffect(visible, motionLevel) {
-        if (!visible || motionLevel == MotionLevel.MINIMAL) return@LaunchedEffect
-        val spec = motionTween<Float>(MotionTokens.TweenLong, motionLevel, MotionIntent.DECORATIVE)
+        if (!visible || !animateBackgroundDrift(motionLevel)) {
+            // Static field at REDUCED/MINIMAL (and while off-screen): park the phase so a later
+            // STANDARD resume starts from the calm, original gradient rather than a stuck value.
+            phase.snapTo(0f)
+            return@LaunchedEffect
+        }
+        val spec = motionTween<Float>(MotionTokens.BackgroundDrift, motionLevel, MotionIntent.DECORATIVE)
         // A continuous oscillation (0 -> 1 -> 0) avoids the jump of a wrapping repeat.
         while (true) {
             phase.animateTo(1f, animationSpec = spec)

@@ -50,9 +50,10 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 /**
  * Debug prototype for the V0 glass system (brief §4).
  *
- * Exactly ONE [rememberLayerBackdrop] exists here; the root [layerBackdrop] modifier records the
- * gradient field into it and every glass element samples that same layer. Nothing uses a
- * translucent Material card to fake glass, and there is no glass behind clock digits.
+ * Exactly ONE [rememberLayerBackdrop] exists here. [layerBackdrop] is applied to a Box that holds
+ * ONLY [GlassBackgroundField]; the glass controls are siblings of that Box, never its children.
+ * Sampling glass cannot therefore be captured into its own backdrop (a circular layer dependency
+ * that crashed native layer preparation). Nothing uses a translucent Material card to fake glass.
  */
 @Composable
 fun GlassPrototypeScreen(onExit: () -> Unit = {}) {
@@ -67,7 +68,10 @@ fun GlassPrototypeScreen(onExit: () -> Unit = {}) {
     val tierChoices: List<GlassTier?> = listOf(null, GlassTier.FULL, GlassTier.REDUCED, GlassTier.MINIMAL)
     val tierLabels = listOf("Auto", "Full", "Reduced", "Minimal")
     val tierOverride = tierChoices[tierIndex]
-    val deviceTier = rememberGlassTier(tierOverride)
+    // resolveTier already clamps the requested override to the device ceiling, so this is the
+    // EFFECTIVE tier. Provide that (not the raw request) and show it in the overlay; GlassSurface
+    // additionally clamps for every other consumer, so rendering can never exceed capability.
+    val effectiveTier = rememberGlassTier(tierOverride)
     val themeSettings = ThemeSettings(
         darkMode = when (themeIndex) {
             1 -> DarkMode.LIGHT
@@ -78,9 +82,11 @@ fun GlassPrototypeScreen(onExit: () -> Unit = {}) {
 
     ClockTheme(themeSettings) {
         ProvideGlassStyle(GlassPresets.all[presetIndex]) {
-            CompositionLocalProvider(LocalGlassTier provides tierOverride) {
-                Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-                    GlassBackgroundField(Modifier.fillMaxSize())
+            CompositionLocalProvider(LocalGlassTier provides effectiveTier) {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+                        GlassBackgroundField(Modifier.fillMaxSize())
+                    }
 
                     Column(
                         modifier = Modifier
@@ -89,7 +95,7 @@ fun GlassPrototypeScreen(onExit: () -> Unit = {}) {
                             .padding(horizontal = 16.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            GlassDebugOverlay(tier = deviceTier, presetName = presetNames[presetIndex])
+                            GlassDebugOverlay(tier = effectiveTier, presetName = presetNames[presetIndex])
                             Spacer(Modifier.weight(1f))
                             GlassIconButton(
                                 icon = Icons.Outlined.Close,

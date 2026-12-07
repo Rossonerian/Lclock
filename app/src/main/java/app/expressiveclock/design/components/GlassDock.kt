@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -42,8 +43,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.expressiveclock.design.motion.LocalMotionLevel
@@ -129,6 +131,7 @@ fun GlassDock(
                     entries.forEachIndexed { index, entry ->
                         val interactionSource = remember { MutableInteractionSource() }
                         val pressed by interactionSource.collectIsPressedAsState()
+                        val isSelected = index == selectedIndex
                         LaunchedEffect(pressed) {
                             if (pressed) {
                                 pressedIndex = index
@@ -141,18 +144,23 @@ fun GlassDock(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(DockItemHeight)
+                                // One TalkBack node per item: the icon and Text children are
+                                // merged into the label, plus the selected state for the tab.
+                                // clearAndSetSemantics precedes clickable so Role.Tab survives.
+                                .clearAndSetSemantics {
+                                    contentDescription = entry.label
+                                    selected = isSelected
+                                }
                                 .clickable(
                                     interactionSource = interactionSource,
                                     indication = null,
                                     role = Role.Tab,
                                     onClick = { onSelect(index) },
-                                )
-                                .semantics { contentDescription = entry.label },
-                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                                ),
+                            verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            val selected = index == selectedIndex
-                            val tint = if (selected) MaterialTheme.colorScheme.primary
+                            val tint = if (isSelected) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant
                             Icon(entry.icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
                             Spacer(Modifier.height(2.dp))

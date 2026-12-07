@@ -69,4 +69,10 @@ object MotionTokens {
     val TweenShort = TweenToken(durationMillis = 90, easing = FastOutSlowInEasing)
     val TweenMedium = TweenToken(durationMillis = 220, easing = FastOutSlowInEasing)
     val TweenLong = TweenToken(durationMillis = 420, easing = FastOutSlowInEasing)
+
+    /**
+     * Slow ambient drift for decorative backgrounds: 6 s per half-cycle, 12 s per full
+     * oscillation. Deliberately far longer than [TweenLong]; this is atmosphere, not feedback.
+     */
+    val BackgroundDrift = TweenToken(durationMillis = 6000, easing = FastOutSlowInEasing)
 }

@@ -123,14 +123,17 @@ Set env for builds: `JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/
     `IslandProfileTest`, `MechanicalTickerTest` (overlay tests to be dropped with overlay code)
   - ui (5): `AlarmConfirmationPresenterTest`, `GlobeRotationTest`, `MechanicalTextTest`,
     `StartupNavigationTest`, `StartupPageTest`
-  - ui/screens (8): `CityDaylightTest`, `ClockHandMotionTest`, `PillLabelFitTest`,
+  - ui/screens (10): `CityDaylightTest`, `ClockHandMotionTest`, `PillLabelFitTest`,
     `StopwatchSizingTest`, `TimerLayoutTest`, `WideClockPagesTest`, `WorldClockDetailsGeometryTest`,
     `WorldClockHeaderVisibilityTest`, `WorldClockSnapTest`, `WorldClockTimeTest`
   - ui/sheets (1): `LocationChoicesTest`
   - widget (2): `DigitalTextFitTest`, `WidgetFontPolicyTest`
-  (Counts are from the file listing; exact grouping may be reconciled at T0.6.)
+  (Counts reconciled at T0.6: 4+3+3+5+5+10+1+2 = 33 files/suites; `ui/screens` was miscounted as 8.)
 - **4 Python files** under `tests/`: `test_adb_widget_test.py`, `test_alarm_fallback.py`,
-  `test_live_widgets.py`, `test_native_font_profiles.py`.
+  `test_live_widgets.py`, `test_native_font_profiles.py` — pure `unittest` resource/asset-contract
+  probes (no device or ADB commands); identified, **NOT RUN**.
 
-**Execution status: NOT MEASURED for every item above. Execution begins at T0.6 (scaffold + build
-gate); no claims of PASS/FAIL are made here.**
+**Execution status (2026-12-04, T0.6):** `./gradlew testDebugUnitTest --console=plain` EXECUTED,
+EXIT=0 (`BUILD SUCCESSFUL in 9s`). `app/build/test-results/testDebugUnitTest/*.xml`: **33 suites /
+144 tests / 0 failures / 0 errors / 0 skipped**. Python probes NOT RUN. Device/UI checks in §§1–5
+above remain NOT MEASURED.

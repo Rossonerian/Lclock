@@ -22,8 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -68,7 +68,10 @@ fun GlassButton(
         shape = RoundedCornerShape(24.dp),
         renderState = renderState,
         modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            // One TalkBack node only: clear the Text/Icon descendants and put the label on this
+            // node. clearAndSetSemantics goes BEFORE clickable so its Button role/onClick survive.
+            .clearAndSetSemantics { contentDescription = label }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -78,9 +81,7 @@ fun GlassButton(
             ),
     ) {
         Row(
-            modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-                .semantics { contentDescription = label },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

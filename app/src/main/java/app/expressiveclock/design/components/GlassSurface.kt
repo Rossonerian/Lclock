@@ -40,8 +40,17 @@ import com.kyant.backdrop.shadow.Shadow
 /**
  * Optional tier override for a subtree. `null` means "probe the device"; the prototype uses this
  * to demonstrate every tier on one device without touching the pure resolver in design/glass.
+ * The value is NOT trusted directly: [GlassSurface] clamps it against device capability so an
+ * override can only ever downgrade.
  */
 val LocalGlassTier = compositionLocalOf<GlassTier?> { null }
+
+/**
+ * Cap for the MINIMAL-tier tint blend. The MINIMAL branch has no render effects and cannot
+ * re-derive the text colour, so it stays close enough to the theme surface for AA contrast even
+ * for a heavy preset such as Smoked (tintOpacity 0.62).
+ */
+private const val MINIMAL_MAX_TINT_BLEND = 0.35f
 
 /**
  * Interaction multipliers applied to the style's real effect values. These are response
@@ -109,12 +118,19 @@ fun GlassSurface(
     content: @Composable () -> Unit,
 ) {
     val deviceTier = rememberGlassTier()
-    val effectiveTier = tier ?: LocalGlassTier.current ?: deviceTier
+    // An explicit tier, then the subtree override, are requests only: clamp against the real
+    // device tier so no consumer can ask for effects the hardware cannot render.
+    val effectiveTier = clampGlassTier(tier ?: LocalGlassTier.current, deviceTier)
 
     if (effectiveTier == GlassTier.MINIMAL) {
-        // No render effects exist at this tier. Composite the style's tint over the theme
-        // surface so text keeps its designed contrast; this is deliberately opaque-enough.
-        val minimalColor = lerp(MaterialTheme.colorScheme.surface, style.tintColor, style.tintOpacity)
+        // No render effects exist at this tier. Composite a restrained tint over the theme
+        // surface so text keeps its designed contrast; the blend is capped because there is no
+        // place here to re-derive the text colour for a heavy tint.
+        val minimalColor = lerp(
+            MaterialTheme.colorScheme.surface,
+            style.tintColor,
+            style.tintOpacity.coerceAtMost(MINIMAL_MAX_TINT_BLEND),
+        )
         Box(modifier.background(minimalColor, shape)) { content() }
         return
     }

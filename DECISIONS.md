@@ -213,3 +213,24 @@ the source is named explicitly.
   wave. The new remote is user-created and explicitly supplied, so it is the authorized push target.
 - **Reversibility**: High — revert the two string values, `rootProject.name` and the remote URL.
   Nothing was pushed by this task.
+
+## D18 — Native SIGSEGV in glass prototype: layerBackdrop captured its own glass
+
+- **Root cause (coordinator-verified)**: `Modifier.layerBackdrop(backdrop)` was applied to the root
+  `Box` of `GlassPrototypeScreen.kt`, which contained BOTH `GlassBackgroundField` (the backdrop
+  content) AND every glass element that samples the backdrop. The layer therefore captured itself:
+  a circular dependency during layer preparation, crashing natively in libhwui
+  `prepareTreeImpl/pinImages` (SIGSEGV). Both the API 35 emulator and a Pixel on API 37 crashed
+  before the fix, so this was not device- or API-specific.
+- **Decision**: Restructure `GlassPrototypeScreen` so an outer `Box(Modifier.fillMaxSize())` (no
+  `layerBackdrop`) holds two siblings: (1) `Box(Modifier.fillMaxSize().layerBackdrop(backdrop))`
+  containing ONLY `GlassBackgroundField(Modifier.fillMaxSize())`, and (2) the `Column` carrying the
+  debug overlay, buttons, preset/tier/theme switchers, glass sheet and dock. Exactly one
+  `rememberLayerBackdrop()` remains at the composable root; all glass consumers still sample it.
+- **Rationale**: Matches the library sample pattern in `BackdropDemoScaffold.kt:66-78`, where
+  `layerBackdrop` sits on the background only and glass elements are siblings. This preserves the
+  intended visual design and D7's single-backdrop architecture while removing the capture cycle.
+  No other file, dependency or build version was changed.
+- **Verification / reversibility**: Gated on `assembleDebug` and `testDebugUnitTest` (172 tests);
+  native rendering fix itself requires on-device re-verification, which is the next task. Reversible
+  by restoring the single-root-Box layout, which also restores the crash.

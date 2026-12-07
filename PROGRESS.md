@@ -87,15 +87,38 @@ on disk; **IN PROGRESS** = work started, not complete; **NOT MEASURED** = no exe
 - **NEXT TASK**: T0.6 scaffold + M0 build gate.
 
 ### TASK T0.6 — Scaffold foundation + M0 build gate
-- **STATUS**: NOT STARTED
-- **FILES CHANGED**: none yet
-- **SUMMARY**: Planned: copy foundation to root, package-by-feature per ARCHITECTURE.md, add
-  `research/` to `.gitignore`, add Backdrop dep, resolve JDK/SDK env, run `./gradlew assembleDebug`
-  and the test suites.
-- **COMMANDS RUN**: none
-- **RESULTS**: **NOT MEASURED** — no build has been run; no test executed.
-- **KNOWN ISSUES**: M0 EXIT GATE not yet satisfied; JDK/SDK env must be set explicitly (D5).
-- **NEXT TASK**: M1 (glass prototype) after gate passes.
+- **STATUS**: BUILDS + UNIT-TESTED (foundation)
+- **FILES CHANGED**: Foundation import (463 files, 54,153 insertions): `app/`, `gradle/`, `gradlew`,
+  `settings.gradle.kts`, `AGENTS.md`, `LICENSE`, `README.md`, `THIRD-PARTY-NOTICES.md`, `tests/`,
+  `tools/`, `scripts/`, `docs/`, `licenses/`, `terms/`, `installer-helper/`, `.github/`,
+  `index.html`, `privacy-policy.html`, `build.gradle.kts`, `gradlew.bat`. Toolchain config:
+  `.gitignore` line 26 `research/` (foundation already ignored `local.properties` at line 12);
+  `gradle.properties` `org.gradle.java.home=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home`;
+  `local.properties` `sdk.dir=/opt/homebrew/share/android-commandlinetools`. This document set:
+  `PROGRESS.md`, `DECISIONS.md`, `TESTING.md` updates. No app source redesign; no Backdrop yet (M1).
+- **SUMMARY**: `rsync -a --exclude '.git' research/reference-repos/expressive-clock/ ./` → EXIT=0;
+  no name collisions; all 9 M0 docs intact. `git init -b main`, `git add -A`, commit `ec170c75`
+  "chore: import Expressive Clock foundation (MIT, upstream 0b5074b0) + M0 audit documents";
+  no push, no remote. Gradle JDK 21 + SDK path set explicitly (D5).
+- **COMMANDS RUN / RESULTS** (real output, logs in opencode temp dir):
+  - `./gradlew assembleDebug --console=plain` (first) → EXIT=1: wrapper `networkTimeout=10000`
+    timed out fetching `gradle-9.4.1-bin.zip` (Java connect timed out; `curl` reached the URL).
+  - `curl -L --fail --max-time 300 --retry 2 --connect-timeout 30 -o <wrapper-cache>/gradle-9.4.1-bin.zip
+    https://services.gradle.org/distributions/gradle-9.4.1-bin.zip` → EXIT=0, 131 MB pre-seeded
+    (no version/config change; D11).
+  - `./gradlew assembleDebug --console=plain` (retry) → EXIT=0, `BUILD SUCCESSFUL in 4m 9s`,
+    38 actionable tasks executed. APK: `app/build/outputs/apk/debug/app-debug.apk` (33.3M).
+  - `./gradlew testDebugUnitTest --console=plain` → EXIT=0, `BUILD SUCCESSFUL in 9s`.
+    `app/build/test-results/testDebugUnitTest/*.xml`: **33 suites / 144 tests / 0 failures /
+    0 errors / 0 skipped**; 33 `.kt` test files match 33 XML suites. M0 build+test gate satisfied.
+- **KNOWN ISSUES**: Wrapper timeout pre-seed was an environment network quirk (D11); 4 Python probes
+  identified but **NOT RUN** (`test_adb_widget_test.py`, `test_alarm_fallback.py`,
+  `test_live_widgets.py`, `test_native_font_profiles.py` — pure unittest resource/asset contracts,
+  no device/ADB commands); upstream Kotlin deprecation warnings and `Unable to strip ...
+  libandroidx.graphics.path.so, libdatastore_shared_counter.so` notices left untouched (D13);
+  two notice files coexist (`THIRD-PARTY-NOTICES.md` + `THIRD_PARTY_NOTICES.md`) pending merge (D12);
+  final evidence commit **PENDING USER APPROVAL** per foundation AGENTS.md (D14).
+- **NEXT TASK**: M1 (glass prototype) after coordinator M0 gate sign-off.
 
 ### TASK T0.7 — Reference pattern study (chronos/fossify/aosp)
 - **STATUS**: IMPLEMENTED
@@ -119,3 +142,40 @@ on disk; **IN PROGRESS** = work started, not complete; **NOT MEASURED** = no exe
 - **KNOWN ISSUES**: This worker did not run emulator commands; treat emulator evidence as
   coordinator-reported until `research/EMULATOR.md` is reviewed.
 - **NEXT TASK**: T0.6 build gate, then device/emulator verification in later waves.
+
+---
+
+## MILESTONE: M1 — Liquid glass implementation
+
+### TASK T1.6 — QA fixes from first review pass
+- **STATUS**: IMPLEMENTED (build + unit-tested)
+- **FILES CHANGED**: `GlassBackgroundField.kt`, `GlassButton.kt`, `GlassDock.kt`,
+  `GlassSurface.kt`, `MotionTokens.kt`, `ClockApp.kt`, `GlassPrototypeScreen.kt`,
+  `GlassTierClamp.kt` (new), `MotionEnvironment.kt` (new), plus test files.
+- **SUMMARY**: Wired motion provider through composition; tier clamp made downgrade-only;
+  applied contrast cap; static background for REDUCED/MINIMAL tiers; merged semantics +
+  selected state; enforced 48dp minimum touch targets; pinned test oracle.
+- **COMMANDS RUN**: `./gradlew testDebugUnitTest --console=plain`.
+- **RESULTS**: 172 tests / 0 failures.
+- **KNOWN ISSUES**: None recorded for this task.
+- **NEXT TASK**: T1.7 (QA re-review).
+
+### TASK T1.7 — QA re-review
+- **STATUS**: APPROVED (QA re-review)
+- **FILES CHANGED**: none (read-only review).
+- **SUMMARY**: QA re-review of T1.6 fixes returned APPROVE; no regressions found.
+- **COMMANDS RUN**: review pass (per coordinator/QA report).
+- **RESULTS**: APPROVE verdict; no regressions.
+- **KNOWN ISSUES**: None recorded for this task.
+- **NEXT TASK**: T1.8 (backdrop layering crash fix).
+
+### TASK T1.8 — Backdrop layering crash fix (D18)
+- **STATUS**: IMPLEMENTED (build + unit-tested); device re-verification pending.
+- **FILES CHANGED**: `GlassBackgroundField.kt` (and related glass component files).
+- **SUMMARY**: Moved `layerBackdrop` into a background-only `Box` with glass elements as
+  siblings, resolving the backdrop layering crash without altering visual design.
+- **COMMANDS RUN**: `./gradlew assembleDebug --console=plain`,
+  `./gradlew testDebugUnitTest --console=plain`.
+- **RESULTS**: Build successful; 172 tests / 0 failures.
+- **KNOWN ISSUES**: On-device re-verification of the crash fix still pending.
+- **NEXT TASK**: T1.10 (commit + push).

@@ -5,30 +5,48 @@ import org.junit.Test
 
 class GlassTierTest {
 
-    private fun expected(sdk: Int, battery: Boolean, override: GlassTier?): GlassTier {
-        val capability = when {
-            sdk >= 33 -> GlassTier.FULL
-            sdk >= 31 -> GlassTier.REDUCED
-            else -> GlassTier.MINIMAL
-        }
-        val ceiling =
-            if (battery && capability == GlassTier.FULL) GlassTier.REDUCED else capability
-        return when (override) {
-            null -> ceiling
-            GlassTier.MINIMAL -> GlassTier.MINIMAL
-            GlassTier.REDUCED ->
-                if (ceiling.capabilityRank >= GlassTier.REDUCED.capabilityRank) GlassTier.REDUCED
-                else ceiling
-            GlassTier.FULL -> ceiling
-        }
-    }
+    // Hand-written from the platform contracts (API 31 = blur, API 33 = shader, battery caps
+    // FULL at REDUCED). These literals are deliberately NOT re-derived from resolveTier's rules:
+    // the oracle must be independent of the implementation it checks.
+    // Override column order: [null, MINIMAL, REDUCED, FULL].
+    private val overrideColumns = listOf(null, GlassTier.MINIMAL, GlassTier.REDUCED, GlassTier.FULL)
+
+    private val pinnedTruthTable: Map<Int, List<Pair<Boolean, List<GlassTier>>>> = mapOf(
+        26 to listOf(
+            false to listOf(GlassTier.MINIMAL, GlassTier.MINIMAL, GlassTier.MINIMAL, GlassTier.MINIMAL),
+            true to listOf(GlassTier.MINIMAL, GlassTier.MINIMAL, GlassTier.MINIMAL, GlassTier.MINIMAL),
+        ),
+        30 to listOf(
+            false to listOf(GlassTier.MINIMAL, GlassTier.MINIMAL, GlassTier.MINIMAL, GlassTier.MINIMAL),
+            true to listOf(GlassTier.MINIMAL, GlassTier.MINIMAL, GlassTier.MINIMAL, GlassTier.MINIMAL),
+        ),
+        31 to listOf(
+            false to listOf(GlassTier.REDUCED, GlassTier.MINIMAL, GlassTier.REDUCED, GlassTier.REDUCED),
+            true to listOf(GlassTier.REDUCED, GlassTier.MINIMAL, GlassTier.REDUCED, GlassTier.REDUCED),
+        ),
+        32 to listOf(
+            false to listOf(GlassTier.REDUCED, GlassTier.MINIMAL, GlassTier.REDUCED, GlassTier.REDUCED),
+            true to listOf(GlassTier.REDUCED, GlassTier.MINIMAL, GlassTier.REDUCED, GlassTier.REDUCED),
+        ),
+        33 to listOf(
+            false to listOf(GlassTier.FULL, GlassTier.MINIMAL, GlassTier.REDUCED, GlassTier.FULL),
+            true to listOf(GlassTier.REDUCED, GlassTier.MINIMAL, GlassTier.REDUCED, GlassTier.REDUCED),
+        ),
+        34 to listOf(
+            false to listOf(GlassTier.FULL, GlassTier.MINIMAL, GlassTier.REDUCED, GlassTier.FULL),
+            true to listOf(GlassTier.REDUCED, GlassTier.MINIMAL, GlassTier.REDUCED, GlassTier.REDUCED),
+        ),
+        35 to listOf(
+            false to listOf(GlassTier.FULL, GlassTier.MINIMAL, GlassTier.REDUCED, GlassTier.FULL),
+            true to listOf(GlassTier.REDUCED, GlassTier.MINIMAL, GlassTier.REDUCED, GlassTier.REDUCED),
+        ),
+    )
 
     @Test
     fun fullTruthTableAcrossSdkBatteryAndOverride() {
-        val overrides = listOf(null, GlassTier.MINIMAL, GlassTier.REDUCED, GlassTier.FULL)
-        for (sdk in listOf(26, 30, 31, 32, 33, 34, 35)) {
-            for (battery in listOf(false, true)) {
-                for (override in overrides) {
+        pinnedTruthTable.forEach { (sdk, batteries) ->
+            batteries.forEach { (battery, pinned) ->
+                overrideColumns.forEachIndexed { column, override ->
                     val actual = resolveTier(
                         sdkInt = sdk,
                         renderEffectSupported = sdk >= 31,
@@ -36,11 +54,7 @@ class GlassTierTest {
                         batterySaver = battery,
                         userOverride = override,
                     )
-                    assertEquals(
-                        "sdk=$sdk battery=$battery override=$override",
-                        expected(sdk, battery, override),
-                        actual,
-                    )
+                    assertEquals("sdk=$sdk battery=$battery override=$override", pinned[column], actual)
                 }
             }
         }

@@ -92,6 +92,13 @@ import app.expressiveclock.ui.theme.ClockTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import app.expressiveclock.ui.responsive.LocalAppWindowSizeInfo
 import app.expressiveclock.ui.responsive.rememberAppWindowSizeInfo
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.expressiveclock.design.motion.LocalMotionLevel
+import app.expressiveclock.design.motion.MotionLevel
+import app.expressiveclock.design.motion.SystemMotionScale
+import app.expressiveclock.design.motion.resolveMotionEnvironment
 
 /** Breathing room between the dock and the navigation bar. */
 private val DOCK_CLEARANCE = 20.dp
@@ -117,6 +124,29 @@ enum class Tab(val label: String, val icon: ImageVector, val key: String) {
 }
 
 /**
+ * The motion level provided to every glass subtree at the composition root.
+ *
+ * [SystemMotionScale.read] is a cheap Settings lookup: it is read once at first composition and
+ * again whenever the owner returns to STARTED, so developer options changing the animator scale
+ * while the app is backgrounded take effect on resume. It is deliberately NOT read on every
+ * recomposition. The pure [resolveMotionEnvironment] seam converts the scale to a level; there is
+ * no in-app user motion preference yet, so the optional override stays null here.
+ */
+@Composable
+private fun rememberSystemMotionLevel(): MotionLevel {
+    val context = LocalContext.current
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow
+        .collectAsStateWithLifecycle()
+    val level = remember { mutableStateOf(resolveMotionEnvironment(SystemMotionScale.read(context)).level) }
+    LaunchedEffect(lifecycleState) {
+        if (lifecycleState.isAtLeast(Lifecycle.State.STARTED)) {
+            level.value = resolveMotionEnvironment(SystemMotionScale.read(context)).level
+        }
+    }
+    return level.value
+}
+
+/**
  * The app shell.
  *
  * Navigation is [ClockDock], a floating pill with a detached add button and no navigation bar, so
@@ -134,6 +164,7 @@ fun ClockApp(
     showGlassPrototype: Boolean = false,
 ) {
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val motionLevel = rememberSystemMotionLevel()
 
     // Debug-only glass prototype entry. The extra can be supplied without touching MainActivity:
     // adb shell am start -n app.expressiveclock.debug/.MainActivity --ez showGlassPrototype true
@@ -148,7 +179,10 @@ fun ClockApp(
     }
     if (BuildConfig.DEBUG && glassPrototypeOpen) {
         ClockTheme(settings.theme) {
-            GlassPrototypeScreen(onExit = { glassPrototypeOpen = false })
+            // The prototype path must receive the same system-resolved level as the main UI.
+            CompositionLocalProvider(LocalMotionLevel provides motionLevel) {
+                GlassPrototypeScreen(onExit = { glassPrototypeOpen = false })
+            }
         }
         return
     }
@@ -171,7 +205,8 @@ fun ClockApp(
         mutableStateOf(app.expressiveclock.ui.screens.ClockHandMotion(java.time.ZoneId.systemDefault()))
     }
     ClockTheme(settings.theme) {
-        CompositionLocalProvider(LocalAppWindowSizeInfo provides windowSizeInfo,
+        CompositionLocalProvider(LocalMotionLevel provides motionLevel,
+            LocalAppWindowSizeInfo provides windowSizeInfo,
             app.expressiveclock.ui.screens.LocalWorldClockPresentation provides worldPresentation,
             app.expressiveclock.ui.screens.LocalClockHandMotion provides analogueMotion) {
             val defaultTab = when (settings.defaultStartupPage) {
