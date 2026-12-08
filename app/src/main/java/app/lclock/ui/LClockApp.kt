@@ -260,25 +260,32 @@ fun LClockApp(
                 }
             }
 
-            // Strict two-sibling D18 architecture:
-            // Sibling 1 captures ambient background + scrolling screens via `layerBackdrop(contentBackdrop)`.
-            // Sibling 2 holds all floating Liquid Glass chrome (top pills, LiquidBottomTabs, '+' orb, sheets).
+            // Strict D18 architecture: the captured layer contains ONLY the ambient
+            // background. Screens sampling `contentBackdrop` live OUTSIDE that layer,
+            // so they cannot trigger a circular backdrop capture (native SIGSEGV).
             val contentBackdrop = rememberLayerBackdrop()
             val pageGesturesEnabled = !showSettings && !showAddCity && !showNewTimer && editingAlarm == null
 
             Box(modifier = Modifier.fillMaxSize()) {
-                // Sibling 1: Captured Content Layer
+                // Sibling 1: background-only captured layer
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .layerBackdrop(contentBackdrop)
+                        .layerBackdrop(contentBackdrop),
+                ) {
+                    GlassAmbientBackground(animate = !showSettings)
+                }
+
+                // Sibling 2: scrolling screens (sample backdrop but are not captured)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
                         .graphicsLayer {
                             val p = settingsProgress.value
                             translationX = -size.width * 0.10f * p
                             alpha = 1f - 0.06f * p
                         },
                 ) {
-                    GlassAmbientBackground(animate = !showSettings)
                     HorizontalPager(
                         state = pagerState,
                         beyondViewportPageCount = 1,
@@ -358,7 +365,7 @@ fun LClockApp(
                     }
                 }
 
-                // Sibling 2: Floating Liquid Glass Chrome Layer
+                // Sibling 3: Floating Liquid Glass Chrome Layer
                 GlassShaderWarmUp(backdrop = contentBackdrop, tier = glassTier)
 
                 val dockTab = if (pagerNavigationTarget == null) dockTabForPage(pagerState.currentPage) else activeTab

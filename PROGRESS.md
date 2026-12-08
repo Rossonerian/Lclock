@@ -266,3 +266,27 @@ on disk; **IN PROGRESS** = work started, not complete; **NOT MEASURED** = no exe
 - **KNOWN LIMITATIONS / NEXT**: No device testing (explicit user instruction). Previously installed
   debug builds must be uninstalled before installing this APK because the signature changed. Because
   both keystore files are gitignored, other checkouts still fall back to default debug signing.
+
+### TASK BUGFIX — Get started crash (D18 regression) (2026-12-08)
+- **SYMPTOM**: App crashed immediately after tapping "Get started" on onboarding. Crash signature observed
+  in emulator logcat: `Fatal signal 11 (SIGSEGV), code 2 (SEGV_ACCERR)` in tid `RenderThread`, pid
+  `app.lclock.debug`, with deeply recursive `libhwui.so RenderNode::prepareTreeImpl` frames / tombstone —
+  the native D18 circular-backdrop-capture signature.
+- **ROOT CAUSE**: `app/src/main/java/app/lclock/ui/LClockApp.kt` (pre-fix lines ~269-281): the
+  `.layerBackdrop(contentBackdrop)` Box wrapped BOTH `GlassAmbientBackground` AND the `HorizontalPager`,
+  whose screens (`AlarmsScreen`, `TimersScreen`, `StopwatchScreen`) receive `backdrop = contentBackdrop`
+  and draw glass sampling the layer they are captured into → circular capture → native SIGSEGV (D18 regression).
+- **FIX**: Split the main content into a background-only captured layer
+  (`app/src/main/java/app/lclock/ui/LClockApp.kt:271-277`, `.layerBackdrop(contentBackdrop)` containing only
+  `GlassAmbientBackground`) and a separate sibling Box (`:280-288`) holding the unchanged `HorizontalPager`
+  with the settings-transition `graphicsLayer` translation/alpha. Screens now sample `contentBackdrop` from
+  OUTSIDE the captured layer (`:324`, `:341`, `:357`); floating chrome and `GlassShaderWarmUp` remain outside
+  (`:368-369`). One `rememberLayerBackdrop`, all callbacks/pager config/settings transition preserved; no other refactors.
+- **GATE**: `./gradlew assembleDebug testDebugUnitTest --console=plain` → `EXIT=0`, BUILD SUCCESSFUL;
+  **32 suites / 155 tests / 0 failures / 0 errors / 0 skipped**.
+- **VERIFICATION**: On `lclock_api35` emulator, uninstalled + installed fixed debug APK, launched
+  `app.lclock.debug/app.lclock.LauncherActivity`, granted the notification permission, tapped "Get started"
+  → main clock/alarms screen rendered, no crash. Tapped all four dock tabs (World, Alarms, Timers, Stopwatch);
+  each screen rendered, `logcat` showed no FATAL/SIGSEGV/tombstone. Screenshot:
+  `research/bugfix-screenshots/getstarted-fixed.png`.
+- **APK**: `~/Downloads/lclock-debug.apk` replaced with the fixed build (own artifact).
