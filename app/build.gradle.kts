@@ -33,6 +33,17 @@ android {
     val productionSigningReady = releaseStore?.isFile == true &&
         listOf(releaseStorePassword, releaseAlias, releaseKeyPassword).all { !it.isNullOrBlank() }
     signingConfigs {
+        // Use the project lclock key for debug when present; contributor checkouts without the
+        // keystore keep AGP's default debug signing. Release signing is never defaulted.
+        getByName("debug") {
+            val debugStore = rootProject.file("lclock.keystore")
+            if (debugStore.isFile) {
+                storeFile = debugStore
+                storePassword = "lclock"
+                keyAlias = "lclock"
+                keyPassword = "lclock"
+            }
+        }
         create("release") {
             storeFile = releaseStore
             storePassword = releaseStorePassword

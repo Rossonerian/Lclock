@@ -242,3 +242,27 @@ on disk; **IN PROGRESS** = work started, not complete; **NOT MEASURED** = no exe
   `app/lclock/alarm/UpcomingAlarm.kt:29` (no intent-filter, explicit receiver — not a wiring break); left
   unchanged to preserve PendingIntent identity. Historical docs (ARCHITECTURE.md, docs/releases/*) still
   reference the pre-rename package as historical records.
+
+### TASK V0.2 — Sign app as lclock (CN=lclock) (2026-12-08)
+- **STATUS**: GREEN — gate passed, signer verified, APK staged; this task commits and pushes to
+  `origin/main` under the standing user approval (no force, stop if diverged).
+- **SUMMARY**: Generated a project-local `lclock.keystore` (alias `lclock`, DN `CN=lclock, O=lclock,
+  C=US`) and local `keystore.properties`, and wired lazy debug signing in `app/build.gradle.kts` so
+  debug is signed as `lclock` when the keystore exists while contributor checkouts keep AGP default
+  debug signing. The release guard is untouched; release also signs as `lclock` via the properties.
+  Both keystore files are gitignored and remain local-only.
+- **COMMANDS RUN / RESULTS**:
+  - `./gradlew assembleDebug testDebugUnitTest --console=plain` → `EXIT=0` (`BUILD SUCCESSFUL in 11s`);
+    forced fresh `testDebugUnitTest --rerun-tasks` → `EXIT=0`,
+    `app/build/test-results/testDebugUnitTest/*.xml`: **32 suites / 155 tests / 0 failures /
+    0 errors / 0 skipped**.
+  - `$ANDROID_HOME/build-tools/37.0.0/apksigner verify --print-certs
+    app/build/outputs/apk/debug/app-debug.apk` → `V2 Signer: certificate DN: CN=lclock, O=lclock,
+    C=US` (SHA-256 digest `ccaa2d21ac9b1350a13b1b7403a079fd8b4d1fa3451344de48c9f4b7b64e30cd`);
+    signer re-verified on the staged copy.
+  - APK: `~/Downloads/lclock-debug.apk` (25,315,471 bytes; SHA-256
+    `7063b8285e0a29a480cf60cabf39b352532e1597e42893719f3848fd9a7a9df8`). New filename;
+    `~/Downloads/ExpressiveClock-debug.apk` left untouched.
+- **KNOWN LIMITATIONS / NEXT**: No device testing (explicit user instruction). Previously installed
+  debug builds must be uninstalled before installing this APK because the signature changed. Because
+  both keystore files are gitignored, other checkouts still fall back to default debug signing.

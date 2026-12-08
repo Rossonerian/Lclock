@@ -268,3 +268,31 @@ the source is named explicitly.
   0 errors / 0 skipped; python suite 12/12 `OK`; APK staged at `~/Downloads/ExpressiveClock-debug.apk`
   with matching SHA-256. Reversible via a normal revert of the rename commit; documentation-only
   entries require no code changes.
+
+## D21 — Project signing key: debug and release signed as lclock (2026-12-08)
+
+- **Decision**: Generate a project-local keystore at the repo root (`lclock.keystore`, alias `lclock`,
+  DN `CN=lclock, O=lclock, C=US`, RSA-2048, 10,000-day validity, store/key password `lclock`). Debug
+  signing is wired lazily in `app/build.gradle.kts` via `signingConfigs.getByName("debug")`: when
+  `lclock.keystore` exists it is used for debug; when absent (contributor checkouts) AGP's default
+  debug signing still works. A local `keystore.properties` (`clockStoreFile=lclock.keystore`,
+  `clockStorePassword=lclock`, `clockKeyAlias=lclock`, `clockKeyPassword=lclock`) makes release
+  builds sign as `lclock` too. The explicit release guard (`verifyProductionSigning`, no debug-key
+  fallback) is unchanged.
+- **Rationale / credentials handling**: Both `keystore.properties` and `*.keystore` are already
+  gitignored, so both files stay local-only (not committed, not force-added). Other checkouts
+  therefore fall back to default debug signing and must supply their own properties/Gradle values
+  before release packaging can pass the guard.
+- **Caveat**: This is a V0 project convenience key, NOT a production secret — self-signed, trivial
+  passwords, never use it for a published release. Changing the debug signer invalidates previously
+  installed debug builds: they share applicationId `app.lclock.debug` but carry a different
+  signature, so they MUST be uninstalled before installing the new APK (Android rejects an in-place
+  upgrade across signature changes). No device testing was performed for this change.
+- **Verification**: `./gradlew assembleDebug testDebugUnitTest --console=plain` → `EXIT=0` (32 suites /
+  155 tests / 0 failures / 0 errors / 0 skipped; forced fresh `--rerun-tasks` run confirmed the same
+  totals). `apksigner verify --print-certs` (build-tools 37.0.0) → `V2 Signer: certificate DN:
+  CN=lclock, O=lclock, C=US`. APK `~/Downloads/lclock-debug.apk` (25,315,471 bytes; SHA-256
+  `7063b8285e0a29a480cf60cabf39b352532e1597e42893719f3848fd9a7a9df8`).
+- **Reversibility**: Remove the `getByName("debug")` block from `app/build.gradle.kts` and delete the
+  two local ignored files; checkouts then revert to default debug signing with no committed keystore
+  to clean up.
