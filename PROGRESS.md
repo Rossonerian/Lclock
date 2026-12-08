@@ -218,3 +218,27 @@ on disk; **IN PROGRESS** = work started, not complete; **NOT MEASURED** = no exe
   - Real `adb reboot` Direct Boot pre-unlock firing, live ringing audio, and API 31–32 `SCHEDULE_EXACT_ALARM` revocation banner were not triggered live on emulator (covered by unit tests).
   - Foreground SwiftShader software rendering (`-gpu swiftshader_indirect`) showed expected high CPU frame times (50th pct 1950ms); backgrounded frame count was 0 on both APIs.
 - **NEXT TASK**: User manual review/testing of `~/Downloads/ExpressiveClock-debug.apk`, then user-approved commit/push.
+
+### TASK V0.1 — Final rename consolidation, gate re-run & push (2026-12-08)
+- **STATUS**: GREEN — all gates passed; committed and pushed to `origin/main` (user-authorized D17).
+- **SUMMARY**:
+  - Completed the `app.expressiveclock` → `app.lclock` package-by-feature rename (namespace `app.lclock`,
+    debug applicationId `app.lclock.debug`); all old source/test/resource paths recorded as deleted and
+    replaced by the `app/lclock` tree. Launcher component confirmed as
+    `app.lclock.LauncherActivity` (activity-alias → `.MainActivity`) in `AndroidManifest.xml:58-70`.
+  - Branch consolidation: work was on `v1` (identical hash `d8f53e8` to `main`); safe plain `git switch main`
+    carried all 227 uncommitted changes over, `v1` left untouched.
+  - Final gate: `./gradlew assembleDebug testDebugUnitTest --console=plain` → `EXIT=0`
+    (`BUILD SUCCESSFUL`); `testDebugUnitTest --rerun-tasks` forced fresh execution → `EXIT=0`.
+    `app/build/test-results/testDebugUnitTest/*.xml`: **32 suites / 155 tests / 0 failures / 0 errors /
+    0 skipped** (total changed from 48/215 because the rename consolidated test files).
+    `python3 -m unittest discover -s tests -v` → `EXIT=0` (`Ran 12 tests`, `OK`).
+  - APK: `app/build/outputs/apk/debug/app-debug.apk` staged to `~/Downloads/ExpressiveClock-debug.apk`
+    (25,500,105 bytes; SHA-256 `e32f15d774db618fb33d3a36757a3bf03ee9d19fca2ec5293df7d09e3d2e4824`).
+    Destination did not previously exist, so nothing was overwritten.
+  - Device testing **SKIPPED** per explicit user instruction dated 2026-12-08 (no adb install/launch/
+    screencap/gfxinfo, no `research/FINAL_TESTING.md`); the earlier emulator verification above stands.
+- **KNOWN LIMITATIONS**: One harmless leftover `expressiveclock://` PendingIntent data-URI tag remains in
+  `app/lclock/alarm/UpcomingAlarm.kt:29` (no intent-filter, explicit receiver — not a wiring break); left
+  unchanged to preserve PendingIntent identity. Historical docs (ARCHITECTURE.md, docs/releases/*) still
+  reference the pre-rename package as historical records.

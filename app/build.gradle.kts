@@ -7,17 +7,17 @@ plugins {
 }
 
 android {
-    namespace = "app.expressiveclock"
+    namespace = "app.lclock"
     compileSdk = 37
     // Backdrop 2.0.2 AAR metadata requires 37.2 (Compose 1.13 requires 37.1). AGP 9 minor DSL.
     compileSdkMinor = 2
 
     defaultConfig {
-        applicationId = "app.expressiveclock"
+        applicationId = "app.lclock"
         minSdk = 26
         targetSdk = 36
-        versionCode = 24
-        versionName = "0.1.21"
+        versionCode = 25
+        versionName = "1.0.0-alpha01"
     }
 
     // Configure lazily enough for debug/tests/lint to work in contributor checkouts.
@@ -122,18 +122,12 @@ kotlin {
 }
 
 dependencies {
-    constraints {
-        implementation("androidx.fragment:fragment:1.9.1") {
-            because("Play in-app updates transitively requests Fragment 1.1.0, flagged as outdated by Play Console")
-        }
-    }
     implementation(platform(libs.androidx.compose.bom))
 
     implementation(libs.androidx.material3)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.text)
     implementation(libs.androidx.compose.ui.tooling.preview)
-    implementation(libs.androidx.material.icons.extended)
 
     implementation(libs.androidx.core.ktx)
     implementation("androidx.core:core-splashscreen:1.0.1")
@@ -143,12 +137,13 @@ dependencies {
 
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.graphics.shapes)
+    implementation(libs.androidx.profileinstaller)
 
-    // Liquid-glass foundation (D6). Only new dependency; API level fallbacks are handled in code.
+    // Liquid-glass foundation (Apache-2.0) + G2 continuous squircles + Phosphor Icons + Reorderable.
     implementation(libs.backdrop)
-
-    implementation("com.google.android.play:app-update:2.1.0")
-    implementation("com.google.android.play:app-update-ktx:2.1.0")
+    implementation(libs.kyant.shapes)
+    implementation(libs.phosphor.icon)
+    implementation(libs.reorderable)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

@@ -10,8 +10,8 @@ SPEC.loader.exec_module(MODULE)
 
 
 def clocks(hour, minute):
-    return [{'resource-id': 'app.expressiveclock.debug:id/live_hours', 'text': hour},
-            {'resource-id': 'app.expressiveclock.debug:id/live_minutes', 'text': minute}]
+    return [{'resource-id': 'app.lclock.debug:id/live_hours', 'text': hour},
+            {'resource-id': 'app.lclock.debug:id/live_minutes', 'text': minute}]
 
 
 class DigitalEvidenceTest(unittest.TestCase):

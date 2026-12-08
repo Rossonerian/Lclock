@@ -250,3 +250,21 @@ the source is named explicitly.
   and `dumpsys alarm` / `am kill` / Doze checks.
 - **Reversibility**: Operational/verification record only; re-running on an authorized physical device
   or API 31–32 emulator can supplement `TESTING.md` without code changes.
+
+## D20 — Package/namespace rename to app.lclock, branch consolidation & authorized push (2026-12-08)
+
+- **Decision**: Complete the package-by-feature rename `app.expressiveclock` → `app.lclock`
+  (namespace `app.lclock`, debug applicationId `app.lclock.debug`), consolidate the uncommitted work
+  onto `main` via a safe plain `git switch main` from `v1` (both at `d8f53e8`), append final verification
+  results, commit, and push to `origin/main`. User explicitly authorized the branch switch, all
+  commits, and the push on 2026-12-08 ("push everything fix everything and then move everything to
+  main safely then go"), following D17. Device testing was explicitly cancelled the same day.
+- **Rationale**: The rename tree was already green (identical gate results on both branches); no
+  build/test errors remained to fix. The only source-level `expressiveclock` reference left is a
+  private PendingIntent data-URI tag in `app/lclock/alarm/UpcomingAlarm.kt:29` with no matching
+  intent-filter — changing it would alter PendingIntent identity, so it was deliberately preserved.
+  No force-push, no branch deletion, no reset/stash/clean; `v1` was left intact.
+- **Verification / reversibility**: Final gate `EXIT=0` with 32 suites / 155 tests / 0 failures /
+  0 errors / 0 skipped; python suite 12/12 `OK`; APK staged at `~/Downloads/ExpressiveClock-debug.apk`
+  with matching SHA-256. Reversible via a normal revert of the rename commit; documentation-only
+  entries require no code changes.

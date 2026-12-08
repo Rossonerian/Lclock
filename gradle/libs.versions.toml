@@ -20,6 +20,10 @@ graphicsShapes = "1.0.1"
 # Authentic liquid-glass lens/refraction/chromatic aberration (D6, DEPENDENCY_AUDIT.md §5).
 # Published artifact id is backdrop-android, not the repo module name `backdrop`.
 backdrop = "2.0.2"
+kyantShapes = "1.2.1"
+phosphorIcon = "1.0.0"
+reorderable = "3.1.0"
+profileinstaller = "1.4.1"
 
 junit = "4.13.2"
 androidxTestCore = "1.7.0"
@@ -35,7 +39,6 @@ androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
 androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
 androidx-compose-ui-text = { group = "androidx.compose.ui", name = "ui-text" }
-androidx-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended", version = "1.7.8" }
 
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscreen", version = "1.0.1" }
@@ -45,11 +48,12 @@ androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lif
 
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 androidx-graphics-shapes = { group = "androidx.graphics", name = "graphics-shapes", version.ref = "graphicsShapes" }
+androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
 
 backdrop = { group = "io.github.kyant0", name = "backdrop-android", version.ref = "backdrop" }
-
-play-update = { group = "com.google.android.play", name = "app-update", version = "2.1.0" }
-play-update-ktx = { group = "com.google.android.play", name = "app-update-ktx", version = "2.1.0" }
+kyant-shapes = { group = "io.github.kyant0", name = "shapes", version.ref = "kyantShapes" }
+phosphor-icon = { group = "com.adamglin", name = "phosphor-icon", version.ref = "phosphorIcon" }
+reorderable = { group = "sh.calvin.reorderable", name = "reorderable", version.ref = "reorderable" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 kotlin-test = { group = "org.jetbrains.kotlin", name = "kotlin-test", version.ref = "kotlin" }

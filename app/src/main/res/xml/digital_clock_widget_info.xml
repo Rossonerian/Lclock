@@ -15,5 +15,5 @@
     android:initialLayout="@layout/widget_digital_initial"
     android:previewImage="@mipmap/ic_launcher"
     android:description="@string/digital_widget_description"
-    android:configure="app.expressiveclock.widget.ClockWidgetConfigActivity"
+    android:configure="app.lclock.widget.ClockWidgetConfigActivity"
     android:widgetFeatures="reconfigurable" />

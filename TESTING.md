@@ -154,3 +154,18 @@ Set env for builds: `JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/
   - Physical phone `5B271XEBF3XDF0` was `unauthorized` initially and detached before verification, so physical-device testing was not run.
   - Real `adb reboot` Direct Boot pre-unlock alarm ringing, real wall-clock `date -s` jump, `AlarmRingActivity` live firing/audio playback, and `SCHEDULE_EXACT_ALARM` revocation banner (which only triggers on API 31–32 because API 33+ declares `USE_EXACT_ALARM` per `AndroidManifest.xml:14-17`) were not exercised live on emulator (covered by JVM unit tests and API 35 FSI banner check).
   - API 30 verification covered Clock and Stopwatch UI + `dumpsys alarm` + background `gfxinfo`; Alarms, Timers, and Settings screens were visually verified on API 35 only.
+
+**Final re-verification (2026-12-08, post-rename, on `main`):**
+- `./gradlew assembleDebug testDebugUnitTest --console=plain` → `EXIT=0` (`BUILD SUCCESSFUL`);
+  `testDebugUnitTest --rerun-tasks` → `EXIT=0` (fresh execution, directly observed).
+  `app/build/test-results/testDebugUnitTest/*.xml`: **32 suites / 155 tests / 0 failures / 0 errors /
+  0 skipped**. This supersedes the earlier 48 suites / 215 tests figure above: the
+  `app.expressiveclock` → `app.lclock` package-by-feature rename consolidated the test tree.
+  All result XMLs carry `app.lclock.*` class names (verified: 32 app.lclock refs, 0 expressiveclock refs).
+- `python3 -m unittest discover -s tests -v` → `EXIT=0` (`Ran 12 tests`, `OK`).
+- Launch component confirmed by manifest grep: `app.lclock.LauncherActivity` (alias for `.MainActivity`).
+- APK at `~/Downloads/ExpressiveClock-debug.apk` (25,500,105 bytes), SHA-256
+  `e32f15d774db618fb33d3a36757a3bf03ee9d19fca2ec5293df7d09e3d2e4824`, matching build output.
+- **NOT TESTED**: physical-device testing was explicitly skipped by the user on 2026-12-08;
+  no adb install/launch/screencap/gfxinfo was run on Pixel `5B271XEBF3XDF0`. Emulator results above
+  remain the only device verification on record.
