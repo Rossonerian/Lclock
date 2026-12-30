@@ -5,8 +5,11 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.SystemClock
+import android.text.format.DateFormat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.getSystemService
@@ -16,6 +19,7 @@ import app.lclock.core.ClockTimer
 import app.lclock.core.Stopwatch
 import app.lclock.core.TimerState
 import app.lclock.core.clockFormat
+import java.util.Date
 
 /**
  * Every channel and every notification the app posts.
@@ -41,10 +45,14 @@ object Notifications {
     const val CHANNEL_ALARM = "alarm"
     const val CHANNEL_TIMER = "timer"
     const val CHANNEL_STOPWATCH = "stopwatch"
+    const val CHANNEL_NOTICE = "alarm_notice"
 
     const val ID_RINGING = 1
     const val ID_TIMER = 2
     const val ID_STOPWATCH = 3
+
+    private const val TAG_ALARM_NOTICE = "alarm-notice"
+    private const val TAG_TIMER_NOTICE = "timer-notice"
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -71,6 +79,18 @@ object Notifications {
             NotificationChannel(CHANNEL_STOPWATCH, "Stopwatch", NotificationManager.IMPORTANCE_LOW).apply {
                 description = "A running stopwatch"
                 setSound(null, null)
+            }
+        )
+        val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        val alarmAudio = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_NOTICE, "Missed alarms", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Missed alarms and fallback alerts"
+                setSound(alarmSound, alarmAudio)
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
             }
         )
     }
@@ -172,6 +192,57 @@ object Notifications {
         NotificationManagerCompat.from(context).cancel(ID_STOPWATCH)
     }
 
+    /* ── Notices ────────────────────────────────────────────────────────────────────────────── */
+
+    internal fun showMissed(context: Context, ringing: Ringing) {
+        ensureChannels(context)
+        val title = if (ringing.isTimer) "Timer finished" else "Missed alarm"
+        val timeText = DateFormat.getTimeFormat(context).format(Date(ringing.startedAtMillis))
+        val text = if (ringing.label.isNotBlank()) "${ringing.label} · $timeText" else timeText
+        val tab = if (ringing.isTimer) TAB_TIMERS else TAB_ALARMS
+        val icon = if (ringing.isTimer) R.drawable.ic_stat_timer else R.drawable.ic_stat_alarm
+        val b = NotificationCompat.Builder(context, CHANNEL_NOTICE)
+            .setSmallIcon(icon)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setSilent(true)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(openApp(context, tab))
+        post(context, ringing.id.toInt(), b.build(), tag = noticeTag(ringing.isTimer))
+    }
+
+    fun showCouldNotRing(context: Context, id: Long, label: String, isTimer: Boolean) {
+        ensureChannels(context)
+        val title = label.ifBlank { if (isTimer) "Timer" else "Alarm" }
+        val tab = if (isTimer) TAB_TIMERS else TAB_ALARMS
+        val icon = if (isTimer) R.drawable.ic_stat_timer else R.drawable.ic_stat_alarm
+        val b = NotificationCompat.Builder(context, CHANNEL_NOTICE)
+            .setSmallIcon(icon)
+            .setContentTitle(title)
+            .setContentText("Android blocked the full alarm. Tap to open.")
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(openApp(context, tab))
+        if (!isTimer) {
+            b.addAction(
+                0,
+                "Snooze",
+                broadcast(context, ClockActionReceiver.ACTION_SNOOZE, 13_000 + id.toInt(), id),
+            )
+        }
+        post(context, id.toInt(), b.build(), tag = noticeTag(isTimer))
+    }
+
+    fun hideNotice(context: Context, id: Long) {
+        NotificationManagerCompat.from(context).cancel(TAG_ALARM_NOTICE, id.toInt())
+    }
+
+    private fun noticeTag(isTimer: Boolean): String =
+        if (isTimer) TAG_TIMER_NOTICE else TAG_ALARM_NOTICE
+
     /* ── Plumbing ───────────────────────────────────────────────────────────────────────────── */
 
     const val TAB_ALARMS = "alarms"
@@ -205,10 +276,12 @@ object Notifications {
      * Checking here once is cheaper than a try/catch at every call site and it fails the way it
      * should: the alarm still rings, it is just not announced.
      */
-    private fun post(context: Context, id: Int, n: android.app.Notification) {
+    private fun post(context: Context, id: Int, n: android.app.Notification, tag: String? = null) {
         val nm = NotificationManagerCompat.from(context)
         if (!nm.areNotificationsEnabled()) return
-        try { nm.notify(id, n) }
+        try {
+            if (tag != null) nm.notify(tag, id, n) else nm.notify(id, n)
+        }
         catch (_: SecurityException) { /* Permission may be revoked between check and post. */ }
         catch (error: RuntimeException) { android.util.Log.w("ClockNotification", "Unable to post notification", error) }
     }

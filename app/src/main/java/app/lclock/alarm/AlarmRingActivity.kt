@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import app.lclock.applyClockOrientationPolicy
 import app.lclock.data.ClockSettings
 import app.lclock.data.ClockStore
@@ -50,6 +51,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import java.time.LocalTime
 
 /**
@@ -92,6 +94,14 @@ class AlarmRingActivity : ComponentActivity() {
             override fun handleOnBackPressed() = Unit
         })
 
+        lifecycleScope.launch {
+            AlarmService.ringing.collect { current ->
+                if (current == null || current.isTimer || current.id != id) {
+                    finish()
+                }
+            }
+        }
+
         setContent {
             val settingsFlow = androidx.compose.runtime.remember(store) {
                 if (applicationContext.credentialStorageAvailable()) {
@@ -101,7 +111,7 @@ class AlarmRingActivity : ComponentActivity() {
                 }
             }
             val loadedSettings by settingsFlow.collectAsStateWithLifecycle(initialValue = null)
-            val settings = loadedSettings ?: return@setContent
+            val settings = loadedSettings ?: ClockSettings()
             val context = LocalContext.current
             val glassTier = settings.theme.glassTierOverride.toGlassTierOrNull() ?: resolveGlassTier(context)
             val glassStyle = settings.theme.glassPreset.toGlassStyle()

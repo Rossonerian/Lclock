@@ -26,9 +26,22 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+internal data class Ringing(
+    val id: Long,
+    val isTimer: Boolean,
+    val label: String,
+    val startedAtMillis: Long,
+)
+
+internal fun missedByReplacement(current: Ringing?, next: Ringing): Ringing? =
+    current?.takeIf { it.id != next.id || it.isTimer != next.isTimer }
 
 /**
  * The ringer.
@@ -100,6 +113,12 @@ class AlarmService : Service() {
                     AlarmSettings().silenceAfterMinutes
                 }
                 ring(
+                    ringing = Ringing(
+                        id = id,
+                        isTimer = false,
+                        label = alarm.label,
+                        startedAtMillis = System.currentTimeMillis(),
+                    ),
                     notification = ringingNotification(this@AlarmService, id, alarm.label.ifBlank { "Alarm" }),
                     uri = alarm.soundUri,
                     shouldVibrate = alarm.vibrate,
@@ -131,7 +150,13 @@ class AlarmService : Service() {
                 }
                 val settings = store.settingsNow()
                 ring(
-                    notification = timerNotification(this@AlarmService),
+                    ringing = Ringing(
+                        id = finished.id,
+                        isTimer = true,
+                        label = finished.label,
+                        startedAtMillis = System.currentTimeMillis(),
+                    ),
+                    notification = timerNotification(this@AlarmService, finished.id),
                     uri = finished.soundUri ?: settings.timers.soundUri,
                     shouldVibrate = finished.vibrate && settings.timers.vibrate,
                     pattern = TIMER_PATTERN,
@@ -142,6 +167,7 @@ class AlarmService : Service() {
     }
 
     private fun ring(
+        ringing: Ringing,
         notification: android.app.Notification,
         uri: String?,
         shouldVibrate: Boolean,
@@ -149,9 +175,13 @@ class AlarmService : Service() {
         silenceMinutes: Int,
         gradualVolume: Boolean = false,
     ) {
+        missedByReplacement(_ringing.value, ringing)?.let { missed ->
+            Notifications.showMissed(this, missed)
+        }
         silenceJob?.cancel()
         sound.stop()
         vibrator?.cancel()
+        _ringing.value = ringing
         foreground(notification)
         active = true
         if (uri != SILENT) sound.play(uri, gradualVolume = gradualVolume)
@@ -160,6 +190,7 @@ class AlarmService : Service() {
         silenceJob = scope.launch {
             if (silenceMinutes <= 0) return@launch
             delay(silenceMinutes * 60_000L)
+            Notifications.showMissed(this@AlarmService, ringing)
             stopSelf()
         }
     }
@@ -187,6 +218,7 @@ class AlarmService : Service() {
 
     override fun onDestroy() {
         active = false
+        _ringing.value = null
         silenceJob?.cancel()
         sound.stop()
         vibrator?.cancel()
@@ -199,6 +231,9 @@ class AlarmService : Service() {
         private const val TAG = "AlarmService"
         const val ACTION_START = "app.lclock.RING"
         const val ACTION_START_TIMER = "app.lclock.RING_TIMER"
+
+        private val _ringing = MutableStateFlow<Ringing?>(null)
+        internal val ringing: StateFlow<Ringing?> = _ringing.asStateFlow()
 
         /** Half a second on, half off: insistent without being a klaxon. */
         private val ALARM_PATTERN = longArrayOf(0, 500, 500)
@@ -242,18 +277,18 @@ class AlarmService : Service() {
             return builder.build()
         }
 
-        private fun timerNotification(context: Context) =
+        private fun timerNotification(context: Context, id: Long) =
             NotificationCompat.Builder(context, Notifications.CHANNEL_ALARM)
                 .setSmallIcon(R.drawable.ic_stat_timer)
                 .setContentTitle("Timer")
                 .setContentText("Time's up")
-                .setDeleteIntent(Notifications.broadcast(context, ClockActionReceiver.ACTION_TIMER_CANCEL, 25))
+                .setDeleteIntent(Notifications.broadcast(context, ClockActionReceiver.ACTION_TIMER_CANCEL, 25, id))
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setOngoing(true)
                 .setContentIntent(Notifications.openApp(context, Notifications.TAB_TIMERS))
-                .addAction(0, "Dismiss", Notifications.broadcast(context, ClockActionReceiver.ACTION_TIMER_CANCEL, 24))
+                .addAction(0, "Dismiss", Notifications.broadcast(context, ClockActionReceiver.ACTION_TIMER_CANCEL, 24, id))
                 .build()
     }
 }

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.SystemClock
 import app.lclock.core.withAddedSeconds
 import app.lclock.core.Alarm
+import app.lclock.core.ClockTimer
 import app.lclock.core.Lap
 import app.lclock.core.Stopwatch
 import app.lclock.core.TimerState
@@ -19,6 +20,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Duration
+
+internal fun List<ClockTimer>.withoutTimer(id: Long): List<ClockTimer> =
+    if (id <= 0L) this else filterNot { it.id == id }
 
 /**
  * The buttons on the notifications, and nothing else.
@@ -45,10 +49,7 @@ class ClockActionReceiver : BroadcastReceiver() {
                         AlarmService.stop(app)
                         if (app.credentialStorageAvailable()) {
                             val store = ClockStore(app)
-                            val updated = store.updateTimers { list ->
-                                if (id > 0L) list.filterNot { it.id == id }
-                                else emptyList()
-                            }
+                            val updated = store.updateTimers { list -> list.withoutTimer(id) }
                             TimerScheduler.syncAll(app, updated)
                         }
                     }
@@ -69,6 +70,7 @@ class ClockActionReceiver : BroadcastReceiver() {
 
     private suspend fun snooze(context: Context, id: Long) {
         AlarmService.stop(context)
+        Notifications.hideNotice(context, id)
         val unlocked = context.credentialStorageAvailable()
         val minutes = if (unlocked) {
             ClockStore(context).settingsNow().alarms.snoozeMinutes

@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.content.ContextCompat
 import app.lclock.core.Alarm
 import app.lclock.core.TimerState
@@ -111,12 +112,15 @@ class AlarmReceiver : BroadcastReceiver() {
         UpcomingAlarm.hide(context, id)
         cleared.firstOrNull { it.id == id }?.let { AlarmScheduler.schedule(context, it) }
 
-        ContextCompat.startForegroundService(
-            context,
-            Intent(context, AlarmService::class.java)
+        startRinger(
+            context = context,
+            intent = Intent(context, AlarmService::class.java)
                 .setAction(AlarmService.ACTION_START)
                 .putExtra(EXTRA_ID, alarm.id)
                 .putExtra(UpcomingAlarm.AT, at),
+            id = alarm.id,
+            label = alarm.label,
+            isTimer = false,
         )
     }
 
@@ -142,15 +146,35 @@ class AlarmReceiver : BroadcastReceiver() {
         }
         val finished = expiredTarget ?: return
         TimerScheduler.syncAll(context, updated)
-        ContextCompat.startForegroundService(
-            context,
-            Intent(context, AlarmService::class.java)
+        startRinger(
+            context = context,
+            intent = Intent(context, AlarmService::class.java)
                 .setAction(AlarmService.ACTION_START_TIMER)
                 .putExtra(EXTRA_ID, finished.id),
+            id = finished.id,
+            label = finished.label,
+            isTimer = true,
         )
     }
 
+    private fun startRinger(
+        context: Context,
+        intent: Intent,
+        id: Long,
+        label: String,
+        isTimer: Boolean,
+    ) {
+        try {
+            ContextCompat.startForegroundService(context, intent)
+        } catch (error: IllegalStateException) {
+            Log.w(TAG, "Foreground ringer start blocked for id=$id isTimer=$isTimer", error)
+            Notifications.ensureChannels(context)
+            Notifications.showCouldNotRing(context, id, label, isTimer)
+        }
+    }
+
     companion object {
+        private const val TAG = "AlarmReceiver"
         const val ACTION_FIRE = "app.lclock.FIRE"
         const val ACTION_TIMER_EXPIRED = "app.lclock.TIMER_EXPIRED"
         const val EXTRA_ID = "id"
