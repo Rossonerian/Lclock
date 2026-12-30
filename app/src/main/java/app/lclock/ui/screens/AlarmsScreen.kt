@@ -56,11 +56,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.lclock.alarm.AlarmScheduler
+import app.lclock.alarm.Notifications
 import app.lclock.core.Alarm
 import app.lclock.core.humanUntil
 import app.lclock.data.WeekStart
@@ -107,7 +107,7 @@ internal fun primaryAlarmDegradation(
 internal fun primaryAlarmDegradationInfo(context: Context): AlarmDegradationInfo? {
     val packageUri = Uri.fromParts("package", context.packageName, null)
     val exactOk = AlarmScheduler.canScheduleExact(context)
-    val notifOk = NotificationManagerCompat.from(context).areNotificationsEnabled()
+    val notifOk = Notifications.canShowRinging(context)
     val fsiOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
         context.getSystemService(android.app.NotificationManager::class.java)?.canUseFullScreenIntent() ?: true
     } else true

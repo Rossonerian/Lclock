@@ -17,7 +17,11 @@ import app.lclock.alarm.AlarmService
 import app.lclock.alarm.Notifications
 import app.lclock.alarm.Ringing
 import app.lclock.ui.LClockApp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+
+private const val RINGER_STOP_GRACE_MS = 500L
 
 /** Without its notification a ringing alarm has no Stop button, so the app must open one itself. */
 internal fun mustOpenRingingScreen(ringing: Ringing?, notificationVisible: Boolean): Boolean =
@@ -48,7 +52,10 @@ class MainActivity : ComponentActivity() {
         setContent { LClockApp(startTab = startTab, startRequestId = navigationRequestId) }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                AlarmService.ringing.collect { ringing ->
+                AlarmService.ringing.collectLatest { ringing ->
+                    // Stop and Snooze close the ringing screen just before the ringer ends. Waiting
+                    // lets that finish, so the screen does not flash up again.
+                    delay(RINGER_STOP_GRACE_MS)
                     if (ringing != null &&
                         mustOpenRingingScreen(ringing, Notifications.canShowRinging(this@MainActivity))
                     ) {
