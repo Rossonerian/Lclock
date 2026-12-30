@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,9 +26,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.lclock.design.theme.LClockIcons
@@ -35,6 +39,31 @@ import app.lclock.design.theme.LClockRadius
 import app.lclock.design.theme.LClockTypography
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
+
+internal fun nextTimeDigits(
+    previous: String,
+    raw: String,
+    cursor: Int,
+    range: IntRange,
+): String {
+    val filtered = raw.filter { it.isDigit() }
+    val digits = if (filtered.length >= 3) {
+        raw.take(cursor.coerceIn(0, raw.length))
+            .lastOrNull { it.isDigit() }
+            ?.toString()
+            ?: filtered.takeLast(1)
+    } else {
+        filtered
+    }
+    return when {
+        digits.isEmpty() -> ""
+        digits.length == 1 -> digits
+        else -> {
+            val value = digits.toIntOrNull()
+            if (value != null && value in range) digits else previous
+        }
+    }
+}
 
 /**
  * Tactile Liquid Glass time picker supporting both quick +/- steppers and direct keyboard input
@@ -82,42 +111,93 @@ fun GlassTimePicker(
         }
 
         if (keyboardMode) {
-            var hourText by remember(displayHour) { mutableStateOf("%02d".format(displayHour)) }
-            var minuteText by remember(minute) { mutableStateOf("%02d".format(minute)) }
+            val hourRange = if (is24Hour) 0..23 else 1..12
+            var hourFocused by remember { mutableStateOf(false) }
+            var minuteFocused by remember { mutableStateOf(false) }
+            var hourField by remember {
+                val initial = "%02d".format(displayHour)
+                mutableStateOf(TextFieldValue(initial, TextRange(initial.length)))
+            }
+            var minuteField by remember {
+                val initial = "%02d".format(minute)
+                mutableStateOf(TextFieldValue(initial, TextRange(initial.length)))
+            }
+            LaunchedEffect(displayHour) {
+                if (!hourFocused) {
+                    val formatted = "%02d".format(displayHour)
+                    hourField = TextFieldValue(formatted, TextRange(formatted.length))
+                }
+            }
+            LaunchedEffect(minute) {
+                if (!minuteFocused) {
+                    val formatted = "%02d".format(minute)
+                    minuteField = TextFieldValue(formatted, TextRange(formatted.length))
+                }
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedTextField(
-                    value = hourText,
+                    value = hourField,
                     onValueChange = { raw ->
-                        val digits = raw.filter { it.isDigit() }.take(2)
-                        hourText = digits
-                        digits.toIntOrNull()?.let { v ->
-                            if (is24Hour && v in 0..23) onHour24Change(v)
-                            else if (!is24Hour && v in 1..12) {
-                                val next = if (isPm) (v % 12) + 12 else v % 12
-                                onHour24Change(next)
+                        val next = nextTimeDigits(
+                            previous = hourField.text,
+                            raw = raw.text,
+                            cursor = raw.selection.end,
+                            range = hourRange,
+                        )
+                        hourField = TextFieldValue(next, TextRange(next.length))
+                        next.toIntOrNull()?.let { v ->
+                            if (v in hourRange) {
+                                if (is24Hour) onHour24Change(v)
+                                else {
+                                    val next24 = if (isPm) (v % 12) + 12 else v % 12
+                                    onHour24Change(next24)
+                                }
                             }
                         }
                     },
                     label = { Text("Hour") },
+                    isError = hourField.text.toIntOrNull() != displayHour,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .onFocusChanged { state ->
+                            hourFocused = state.isFocused
+                            if (!state.isFocused) {
+                                val formatted = "%02d".format(displayHour)
+                                hourField = TextFieldValue(formatted, TextRange(formatted.length))
+                            }
+                        },
                 )
                 Text(":", style = LClockTypography.DisplayLarge)
                 OutlinedTextField(
-                    value = minuteText,
+                    value = minuteField,
                     onValueChange = { raw ->
-                        val digits = raw.filter { it.isDigit() }.take(2)
-                        minuteText = digits
-                        digits.toIntOrNull()?.let { v -> if (v in 0..59) onMinuteChange(v) }
+                        val next = nextTimeDigits(
+                            previous = minuteField.text,
+                            raw = raw.text,
+                            cursor = raw.selection.end,
+                            range = 0..59,
+                        )
+                        minuteField = TextFieldValue(next, TextRange(next.length))
+                        next.toIntOrNull()?.let { v -> if (v in 0..59) onMinuteChange(v) }
                     },
                     label = { Text("Min") },
+                    isError = minuteField.text.toIntOrNull() != minute,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .onFocusChanged { state ->
+                            minuteFocused = state.isFocused
+                            if (!state.isFocused) {
+                                val formatted = "%02d".format(minute)
+                                minuteField = TextFieldValue(formatted, TextRange(formatted.length))
+                            }
+                        },
                 )
                 if (!is24Hour) {
                     AmPmSelector(

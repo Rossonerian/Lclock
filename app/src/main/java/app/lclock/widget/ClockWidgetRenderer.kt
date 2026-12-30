@@ -213,9 +213,16 @@ object ClockWidgetRenderer {
             val a = Math.toRadians(angle.toDouble()).toFloat()
             face.cx + sin(a) * 0.55f * face.rMin to face.cy - cos(a) * 0.55f * face.rMin
         }
+        val leftPad = if (config.date == DateMode.FULL) {
+            val sample = DateFormat.format(pattern, java.util.Date()).toString()
+            val halfWidth = android.graphics.Paint().apply { textSize = sizePx }.measureText(sample) / 2f
+            (x - halfWidth).roundToInt().coerceAtLeast(0)
+        } else {
+            (x - sizePx * 1.2f).roundToInt().coerceAtLeast(0)
+        }
         views.setViewPadding(
             R.id.date_slot,
-            (x - sizePx * 1.2f).roundToInt().coerceAtLeast(0),
+            leftPad,
             (y - sizePx * 0.7f).roundToInt().coerceAtLeast(0),
             0,
             0,

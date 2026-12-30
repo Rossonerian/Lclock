@@ -63,6 +63,17 @@ class BootReceiver : BroadcastReceiver() {
         AlarmScheduler.scheduleAll(context, alarms)
         val recovery = store.recoverAfterBoot()
         TimerScheduler.syncAll(context, recovery.timers)
+        recovery.expiredTimers.forEach { timer ->
+            Notifications.showMissed(
+                context,
+                Ringing(
+                    id = timer.id,
+                    isTimer = true,
+                    label = timer.label,
+                    startedAtMillis = timer.deadlineWallMillis,
+                ),
+            )
+        }
         if (recovery.stopwatchChanged || recovery.stopwatch.running) {
             Notifications.showStopwatch(context, recovery.stopwatch)
         }

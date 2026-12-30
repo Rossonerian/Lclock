@@ -43,6 +43,12 @@ internal data class Ringing(
 internal fun missedByReplacement(current: Ringing?, next: Ringing): Ringing? =
     current?.takeIf { it.id != next.id || it.isTimer != next.isTimer }
 
+internal fun timerActionStopsRinger(ringing: Ringing?, timerId: Long?): Boolean {
+    if (ringing == null || !ringing.isTimer) return false
+    if (timerId == null || timerId <= 0L) return true
+    return ringing.id == timerId
+}
+
 /**
  * The ringer.
  *
@@ -85,7 +91,8 @@ class AlarmService : Service() {
         when (intent?.action) {
             ACTION_START -> startRinging(intent.getLongExtra(AlarmReceiver.EXTRA_ID, -1L), intent.getLongExtra(UpcomingAlarm.AT, 0), startId)
             ACTION_START_TIMER -> startTimerChime(intent.getLongExtra(AlarmReceiver.EXTRA_ID, -1L), startId)
-            else -> stopSelf(startId)
+            // Wait for a start that is still loading, so this cannot stop it before it rings.
+            else -> scope.launch { starts.withLock { if (!active) stopWithoutRinging(startId) } }
         }
         // Not sticky: a restarted ringer with no intent has no idea which alarm it is, and an
         // alarm that resurrects itself after the user killed the app is a bug report.
@@ -104,7 +111,7 @@ class AlarmService : Service() {
                 }
                 if (alarm == null || (at > 0 && alarm.skippedOccurrenceMillis != at)) {
                     // A stale start must neither resurrect a deleted alarm nor stop another ringer.
-                    if (!active) stopSelf(startId)
+                    if (!active) stopWithoutRinging(startId)
                     return@launch
                 }
                 val silenceMinutes = if (store != null) {
@@ -134,7 +141,7 @@ class AlarmService : Service() {
         scope.launch {
             starts.withLock {
                 if (!this@AlarmService.credentialStorageAvailable()) {
-                    if (!active) stopSelf(startId)
+                    if (!active) stopWithoutRinging(startId)
                     return@launch
                 }
                 val store = ClockStore(this@AlarmService)
@@ -145,7 +152,7 @@ class AlarmService : Service() {
                     timers.firstOrNull { it.state == app.lclock.core.TimerState.FINISHED }
                 }
                 if (finished == null) {
-                    if (!active) stopSelf(startId)
+                    if (!active) stopWithoutRinging(startId)
                     return@launch
                 }
                 val settings = store.settingsNow()
@@ -195,6 +202,19 @@ class AlarmService : Service() {
         }
     }
 
+    private fun stopWithoutRinging(startId: Int) {
+        if (!active) {
+            val placeholder = NotificationCompat.Builder(this, Notifications.CHANNEL_TIMER)
+                .setSmallIcon(R.drawable.ic_stat_alarm)
+                .setContentTitle("Alarm")
+                .setSilent(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .build()
+            foreground(placeholder)
+        }
+        stopSelf(startId)
+    }
+
     private fun foreground(n: android.app.Notification) {
         // The two-argument API uses the type declared in the manifest on Android 10+.
         // It also avoids a shared R8 API-29 outline with unrelated widget/boot helpers.
@@ -241,6 +261,10 @@ class AlarmService : Service() {
 
         fun stop(context: Context) {
             context.stopService(Intent(context, AlarmService::class.java))
+        }
+
+        fun stopTimer(context: Context, timerId: Long?) {
+            if (timerActionStopsRinger(ringing.value, timerId)) stop(context)
         }
 
         internal fun canUseFullScreenIntent(context: Context): Boolean {

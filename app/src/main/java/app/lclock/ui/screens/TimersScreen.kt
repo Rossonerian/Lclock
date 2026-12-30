@@ -514,19 +514,8 @@ private fun TimerCard(
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    TimerCardDigits(
-                        timer = timer,
-                        color = if (isFinished) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                        nowElapsedProvider = nowElapsedProvider,
-                    )
-                }
-
+            val isLargeText = LocalDensity.current.fontScale >= 1.3f
+            val buttonsContent: @Composable () -> Unit = {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -585,6 +574,35 @@ private fun TimerCard(
                             modifier = Modifier.size(20.dp),
                         )
                     }
+                }
+            }
+
+            if (isLargeText) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TimerCardDigits(
+                        timer = timer,
+                        color = if (isFinished) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        nowElapsedProvider = nowElapsedProvider,
+                    )
+                    buttonsContent()
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        TimerCardDigits(
+                            timer = timer,
+                            color = if (isFinished) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                            nowElapsedProvider = nowElapsedProvider,
+                        )
+                    }
+                    buttonsContent()
                 }
             }
         }

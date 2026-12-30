@@ -442,6 +442,7 @@ private fun CompletedLapRow(
             color = MaterialTheme.colorScheme.outlineVariant,
             thickness = 1.dp,
         )
+        val isLargeText = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -449,23 +450,47 @@ private fun CompletedLapRow(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "Lap ${lap.index}",
-                style = LClockTypography.Body,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.widthIn(min = 72.dp),
-            )
-            Text(
-                text = tag?.label.orEmpty(),
-                style = LClockTypography.Body.copy(
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = tagColor,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 8.dp),
-            )
+            if (isLargeText) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = "Lap ${lap.index}",
+                        style = LClockTypography.Body,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (tag != null) {
+                        Text(
+                            text = tag.label,
+                            style = LClockTypography.Body.copy(
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = tagColor,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text = "Lap ${lap.index}",
+                    style = LClockTypography.Body,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.widthIn(min = 72.dp),
+                )
+                Text(
+                    text = tag?.label.orEmpty(),
+                    style = LClockTypography.Body.copy(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = tagColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp),
+                )
+            }
             Text(
                 text = formatStopwatchDuration(lap.split),
                 style = LClockTypography.SectionTitle.copy(

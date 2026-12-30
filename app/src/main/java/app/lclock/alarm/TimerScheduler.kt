@@ -9,6 +9,9 @@ import androidx.core.content.getSystemService
 import app.lclock.core.ClockTimer
 import app.lclock.core.TimerState
 
+internal fun ClockTimer.isActiveForNotification(): Boolean =
+    state == TimerState.RUNNING || (state == TimerState.PAUSED && pausedRemaining != total)
+
 /**
  * Keeps every concurrent timer's expiry alarm and the ongoing timer notification in step with
  * the persisted timer list.
@@ -60,7 +63,7 @@ object TimerScheduler {
 
         prefs.edit().putStringSet(KEY_ARMED_IDS, runningIds.map { it.toString() }.toSet()).apply()
 
-        val active = timers.filter { it.state == TimerState.RUNNING || it.state == TimerState.PAUSED }
+        val active = timers.filter { it.isActiveForNotification() }
         if (active.isEmpty()) {
             Notifications.hideTimer(context)
         } else {

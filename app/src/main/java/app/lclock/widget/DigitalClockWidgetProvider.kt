@@ -21,7 +21,7 @@ class DigitalClockWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         background(context) { store ->
             ids.forEach { DigitalClockWidgetRenderer.update(context, manager, it) }
-            store.sweepWidgetConfigs(ClockWidgetProvider.allPlacedWidgetIds(context))
+            store.sweepWidgetConfigs(ClockWidgetProvider.allPlacedWidgetIds(context) + ClockWidgetProvider.restoringOldIdsSnapshot())
         }
     }
 
@@ -39,10 +39,16 @@ class DigitalClockWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onRestored(context: Context, oldIds: IntArray, newIds: IntArray) {
+        // Protect oldIds synchronously before onUpdate runs so sweepWidgetConfigs cannot delete them mid-remap.
+        ClockWidgetProvider.markRestoringOldIds(oldIds)
         background(context) { store ->
-            store.remapWidgetConfigs(oldIds, newIds)
-            val manager = AppWidgetManager.getInstance(context)
-            newIds.forEach { DigitalClockWidgetRenderer.update(context, manager, it) }
+            try {
+                store.remapWidgetConfigs(oldIds, newIds)
+                val manager = AppWidgetManager.getInstance(context)
+                newIds.forEach { DigitalClockWidgetRenderer.update(context, manager, it) }
+            } finally {
+                ClockWidgetProvider.clearRestoringOldIds(oldIds)
+            }
         }
     }
 

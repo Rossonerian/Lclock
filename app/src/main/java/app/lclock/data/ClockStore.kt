@@ -69,8 +69,20 @@ data class BootRecoveryResult(
     val stopwatch: Stopwatch,
     val timerChanged: Boolean,
     val stopwatchChanged: Boolean,
+    val expiredTimers: List<ClockTimer> = emptyList(),
 ) {
     val timer: ClockTimer? get() = timers.firstOrNull()
+}
+
+internal fun expiredTimersAfterBoot(
+    before: List<ClockTimer>,
+    after: List<ClockTimer>,
+): List<ClockTimer> {
+    val wasRunningIds = before.asSequence()
+        .filter { it.state == TimerState.RUNNING }
+        .map { it.id }
+        .toHashSet()
+    return after.filter { it.state == TimerState.FINISHED && it.id in wasRunningIds }
 }
 
 class ClockStore(private val context: Context) {
@@ -172,6 +184,7 @@ class ClockStore(private val context: Context) {
         nowWallMillis: Long = System.currentTimeMillis(),
     ): BootRecoveryResult {
         var outTimers = emptyList<ClockTimer>()
+        var outExpiredTimers = emptyList<ClockTimer>()
         var outStopwatch = Stopwatch()
         var timerChanged = false
         var stopwatchChanged = false
@@ -191,6 +204,7 @@ class ClockStore(private val context: Context) {
                 timerChanged = true
             }
             outTimers = recoveredTimers
+            outExpiredTimers = expiredTimersAfterBoot(currentTimers, recoveredTimers)
 
             val currentSw = p[KEY_STOPWATCH]?.let(::parseStopwatch) ?: Stopwatch()
             val recoveredSw = currentSw.recoverAfterBoot(currentBootCount)
@@ -205,6 +219,7 @@ class ClockStore(private val context: Context) {
             stopwatch = outStopwatch,
             timerChanged = timerChanged,
             stopwatchChanged = stopwatchChanged,
+            expiredTimers = outExpiredTimers,
         )
     }
 

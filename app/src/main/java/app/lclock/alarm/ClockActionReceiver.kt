@@ -46,12 +46,13 @@ class ClockActionReceiver : BroadcastReceiver() {
                     ACTION_TIMER_TOGGLE -> if (app.credentialStorageAvailable()) timerToggle(app, ClockStore(app), id)
                     ACTION_TIMER_ADD -> if (app.credentialStorageAvailable()) timerAdd(app, ClockStore(app), id)
                     ACTION_TIMER_CANCEL -> {
-                        AlarmService.stop(app)
                         if (app.credentialStorageAvailable()) {
                             val store = ClockStore(app)
                             val updated = store.updateTimers { list -> list.withoutTimer(id) }
                             TimerScheduler.syncAll(app, updated)
                         }
+                        // After the save, so a chime that is still loading finds no finished timer.
+                        AlarmService.stopTimer(app, id)
                     }
                     ACTION_SW_TOGGLE -> if (app.credentialStorageAvailable()) stopwatchToggle(app, ClockStore(app))
                     ACTION_SW_LAP -> if (app.credentialStorageAvailable()) stopwatchLap(app, ClockStore(app))

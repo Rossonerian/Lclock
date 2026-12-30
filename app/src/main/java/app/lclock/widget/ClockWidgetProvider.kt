@@ -31,7 +31,7 @@ class ClockWidgetProvider : AppWidgetProvider() {
             // and calls onUpdate *before* the user has chosen anything. Leave the placeholder; do
             // not seed a default the user never picked.
             ids.forEach { ClockWidgetRenderer.update(context, manager, it) }
-            store.sweepWidgetConfigs(allPlacedWidgetIds(context))
+            store.sweepWidgetConfigs(allPlacedWidgetIds(context) + restoringOldIdsSnapshot())
         }
     }
 
@@ -57,10 +57,16 @@ class ClockWidgetProvider : AppWidgetProvider() {
      * they are already gone.
      */
     override fun onRestored(context: Context, oldIds: IntArray, newIds: IntArray) {
+        // Protect oldIds synchronously before onUpdate runs so sweepWidgetConfigs cannot delete them mid-remap.
+        markRestoringOldIds(oldIds)
         background(context) { store ->
-            store.remapWidgetConfigs(oldIds, newIds)
-            val manager = AppWidgetManager.getInstance(context)
-            newIds.forEach { ClockWidgetRenderer.update(context, manager, it) }
+            try {
+                store.remapWidgetConfigs(oldIds, newIds)
+                val manager = AppWidgetManager.getInstance(context)
+                newIds.forEach { ClockWidgetRenderer.update(context, manager, it) }
+            } finally {
+                clearRestoringOldIds(oldIds)
+            }
         }
     }
 
@@ -99,6 +105,18 @@ class ClockWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        private val restoringOldIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+
+        internal fun markRestoringOldIds(oldIds: IntArray) {
+            oldIds.forEach { restoringOldIds.add(it) }
+        }
+
+        internal fun clearRestoringOldIds(oldIds: IntArray) {
+            oldIds.forEach { restoringOldIds.remove(it) }
+        }
+
+        internal fun restoringOldIdsSnapshot(): IntArray = restoringOldIds.toIntArray()
+
         fun component(context: Context) = ComponentName(context, ClockWidgetProvider::class.java)
 
         /** Redraw every placed widget, as the app does when the theme or a setting changes. */

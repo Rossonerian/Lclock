@@ -386,7 +386,7 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
-        if (updated.none { it.state == TimerState.FINISHED }) AlarmService.stop(ctx)
+        AlarmService.stopTimer(ctx, id)
         TimerScheduler.syncAll(ctx, updated)
     }
 
@@ -397,7 +397,7 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
         val updated = store.updateTimers { list ->
             list.map { t -> if (t.id == id) t.resetToIdle(bootCount) else t }
         }
-        if (updated.none { it.state == TimerState.FINISHED }) AlarmService.stop(ctx)
+        AlarmService.stopTimer(ctx, id)
         TimerScheduler.syncAll(ctx, updated)
     }
 
@@ -405,7 +405,7 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
         val updated = store.updateTimers { list ->
             if (id != null) list.filterNot { it.id == id } else emptyList()
         }
-        if (updated.none { it.state == TimerState.FINISHED }) AlarmService.stop(ctx)
+        AlarmService.stopTimer(ctx, id)
         TimerScheduler.syncAll(ctx, updated)
     }
 

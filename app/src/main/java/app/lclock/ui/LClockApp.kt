@@ -574,14 +574,14 @@ fun LClockApp(
                     }
                 }
 
-                // Snackbar host above floating dock (or bottom edge on two-pane)
+                // Snackbar host at top under status bar and header
                 SnackbarHost(
                     hostState = confirmations.hostState,
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
+                        .align(Alignment.TopCenter)
+                        .windowInsetsPadding(WindowInsets.statusBars)
                         .padding(
-                            bottom = if (isExpanded) 24.dp else 96.dp,
+                            top = 60.dp,
                             start = if (isExpanded) 112.dp else 16.dp,
                             end = 16.dp,
                         ),

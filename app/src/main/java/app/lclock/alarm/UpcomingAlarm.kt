@@ -78,7 +78,7 @@ internal object UpcomingAlarm {
                 list.map { alarm ->
                     if (alarm.id != id || !matches(alarm, at) || at <= System.currentTimeMillis()) alarm
                     else if (alarm.isOneShot) alarm.copy(enabled = false, snoozedUntilMillis = null, skippedOccurrenceMillis = at)
-                    else alarm.copy(skippedOccurrenceMillis = at, skippedOccurrenceDate = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate(), snoozedUntilMillis = null)
+                    else alarm.copy(skippedOccurrenceMillis = at, skippedOccurrenceDate = if (alarm.snoozedUntilMillis == at) alarm.skippedOccurrenceDate else Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate(), snoozedUntilMillis = null)
                 }
             }
             val updated = if (unlocked) {

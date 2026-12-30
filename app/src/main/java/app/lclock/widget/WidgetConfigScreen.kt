@@ -219,7 +219,7 @@ fun WidgetConfigScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
-            // Header Bar with Back arrow, Title, Trash icon
+            // Header Bar with Back arrow, Title, balanced Spacer
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -234,9 +234,7 @@ fun WidgetConfigScreen(
                     text = "Edit widget",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                 )
-                IconButton(onClick = onCancel) {
-                    Icon(LClockIcons.Trash, contentDescription = "Delete widget")
-                }
+                Spacer(Modifier.size(48.dp))
             }
 
             // Animated Type Segmented Switcher: [ Analog | Digital ]

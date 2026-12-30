@@ -53,7 +53,9 @@ internal fun applyAlarmFire(
                 enabled = !alarm.isOneShot,
                 snoozedUntilMillis = null,
                 skippedOccurrenceMillis = at.takeIf { it > 0 } ?: alarm.skippedOccurrenceMillis,
-                skippedOccurrenceDate = if (at > 0) {
+                skippedOccurrenceDate = if (alarm.snoozedUntilMillis == at) {
+                    alarm.skippedOccurrenceDate
+                } else if (at > 0) {
                     Instant.ofEpochMilli(at).atZone(now.zone).toLocalDate()
                 } else {
                     now.toLocalDate()
