@@ -98,7 +98,7 @@ fun ClockScreen(
     modifier: Modifier = Modifier,
 ) {
     val system24h = rememberSystem24HourFormat()
-    val locale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+    val locale = LocalConfiguration.current.locales[0]
     val use24h = when (worldSettings.hourFormat) {
         HourFormat.SYSTEM -> system24h
         HourFormat.H12 -> false
@@ -297,7 +297,7 @@ private fun WorldCityRow(
     onRemove: () -> Unit,
 ) {
     val isDark = LocalIsDarkTheme.current
-    val locale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+    val locale = LocalConfiguration.current.locales[0]
     val shape = RoundedRectangle(LClockRadius.lg)
     val cityZoned = remember(city.id, nowUtcMillis / 1000L) { city.timeAt(nowUtcMillis) }
     val homeDate = remember(homeZone, nowUtcMillis / 60_000L) {

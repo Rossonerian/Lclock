@@ -115,38 +115,40 @@ object DirectBootAlarmStore {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
-            (0 until arr.length()).map { i ->
-                val o = arr.getJSONObject(i)
-                val daysArr = o.optJSONArray("days")
-                val days = if (daysArr != null) {
-                    (0 until daysArr.length()).mapNotNull { idx ->
-                        runCatching { DayOfWeek.of(daysArr.getInt(idx)) }.getOrNull()
-                    }.toSet()
-                } else {
-                    emptySet()
-                }
-                val rawDate = if (o.has("specificDate") && !o.isNull("specificDate")) o.get("specificDate") else null
-                val date = (rawDate as? String)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-                val sound = if (o.has("sound") && !o.isNull("sound")) o.optString("sound").takeIf { it.isNotEmpty() } else null
-                val skippedDate = if (o.has("skippedDate") && !o.isNull("skippedDate")) {
-                    runCatching { LocalDate.parse(o.optString("skippedDate")) }.getOrNull()
-                } else null
+            (0 until arr.length()).mapNotNull { i ->
+                runCatching {
+                    val o = arr.getJSONObject(i)
+                    val daysArr = o.optJSONArray("days")
+                    val days = if (daysArr != null) {
+                        (0 until daysArr.length()).mapNotNull { idx ->
+                            runCatching { DayOfWeek.of(daysArr.getInt(idx)) }.getOrNull()
+                        }.toSet()
+                    } else {
+                        emptySet()
+                    }
+                    val rawDate = if (o.has("specificDate") && !o.isNull("specificDate")) o.get("specificDate") else null
+                    val date = (rawDate as? String)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                    val sound = if (o.has("sound") && !o.isNull("sound")) o.optString("sound").takeIf { it.isNotEmpty() } else null
+                    val skippedDate = if (o.has("skippedDate") && !o.isNull("skippedDate")) {
+                        runCatching { LocalDate.parse(o.optString("skippedDate")) }.getOrNull()
+                    } else null
 
-                Alarm(
-                    id = o.getLong("id"),
-                    time = LocalTime.ofSecondOfDay(o.getLong("time")),
-                    label = o.optString("label", ""),
-                    days = days,
-                    enabled = o.optBoolean("enabled", true),
-                    vibrate = o.optBoolean("vibrate", true),
-                    gradualVolume = o.optBoolean("gradualVolume", false),
-                    soundUri = sound,
-                    snoozedUntilMillis = o.optLong("snoozed").takeIf { it > 0L },
-                    skippedOccurrenceMillis = o.optLong("skippedOccurrence").takeIf { it > 0L },
-                    skippedOccurrenceDate = skippedDate,
-                    specificDate = date,
-                    invalidSpecificDate = rawDate?.takeIf { date == null }?.toString(),
-                ).normalizedSchedule()
+                    Alarm(
+                        id = o.getLong("id"),
+                        time = LocalTime.ofSecondOfDay(o.getLong("time")),
+                        label = o.optString("label", ""),
+                        days = days,
+                        enabled = o.optBoolean("enabled", true),
+                        vibrate = o.optBoolean("vibrate", true),
+                        gradualVolume = o.optBoolean("gradualVolume", false),
+                        soundUri = sound,
+                        snoozedUntilMillis = o.optLong("snoozed").takeIf { it > 0L },
+                        skippedOccurrenceMillis = o.optLong("skippedOccurrence").takeIf { it > 0L },
+                        skippedOccurrenceDate = skippedDate,
+                        specificDate = date,
+                        invalidSpecificDate = rawDate?.takeIf { date == null }?.toString(),
+                    ).normalizedSchedule()
+                }.getOrNull()
             }
         }.getOrDefault(emptyList())
     }

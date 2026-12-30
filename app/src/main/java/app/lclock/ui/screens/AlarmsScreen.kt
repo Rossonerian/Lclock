@@ -71,7 +71,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 internal enum class AlarmDegradation {
     EXACT_ALARM,
@@ -250,7 +249,7 @@ private fun AlarmRowCard(
     onDelete: () -> Unit,
 ) {
     val isDark = LocalIsDarkTheme.current
-    val locale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+    val locale = LocalConfiguration.current.locales[0]
     val shape = RoundedRectangle(LClockRadius.lg)
     val pattern = if (use24h) "HH:mm" else "h:mm"
     val formattedTime = alarm.time.format(DateTimeFormatter.ofPattern(pattern, locale))

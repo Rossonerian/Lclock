@@ -3,12 +3,14 @@ package app.lclock.data
 import android.content.Context
 import android.os.SystemClock
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import app.lclock.core.Alarm
@@ -30,7 +32,14 @@ import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val Context.prefsDelegate: DataStore<Preferences> by preferencesDataStore("clock")
+private val KEY_RECOVERED_FROM_CORRUPTION = booleanPreferencesKey("recoveredFromCorruption")
+
+private val Context.prefsDelegate: DataStore<Preferences> by preferencesDataStore(
+    name = "clock",
+    corruptionHandler = ReplaceFileCorruptionHandler {
+        preferencesOf(KEY_RECOVERED_FROM_CORRUPTION to true)
+    },
+)
 
 private suspend fun Context.unlockedPrefs(): DataStore<Preferences> {
     credentialUnlocks().first { it }
@@ -72,9 +81,7 @@ class ClockStore(private val context: Context) {
     }
 
     val settings: Flow<ClockSettings> = preferences.map { it.toSettings() }
-    val alarms: Flow<List<Alarm>> = preferences.map { p ->
-        p[KEY_ALARMS]?.let(::parseAlarms) ?: SEED_ALARMS
-    }
+    val alarms: Flow<List<Alarm>> = preferences.map(::readAlarms)
     val cities: Flow<List<WorldCity>> = preferences.map { p ->
         p[KEY_CITIES]?.let(::parseCities) ?: SEED_CITIES
     }
@@ -100,10 +107,17 @@ class ClockStore(private val context: Context) {
         DirectBootAlarmStore.mirrorIfUnlocked(context, normalized)
     }
 
+    private fun readAlarms(p: Preferences): List<Alarm> =
+        p[KEY_ALARMS]?.let(::parseAlarms)
+            ?: selectMissingAlarmsFallback(
+                recoveredFromCorruption = p[KEY_RECOVERED_FROM_CORRUPTION] == true,
+                readMirror = { DirectBootAlarmStore.read(context) },
+            )
+
     suspend fun updateAlarms(transform: (List<Alarm>) -> List<Alarm>): List<Alarm> {
         var result = emptyList<Alarm>()
         context.unlockedPrefs().edit { p ->
-            result = transform(p[KEY_ALARMS]?.let(::parseAlarms) ?: SEED_ALARMS).map { it.normalizedSchedule() }
+            result = transform(readAlarms(p)).map { it.normalizedSchedule() }
             p[KEY_ALARMS] = encodeAlarms(result)
         }
         DirectBootAlarmStore.mirrorIfUnlocked(context, result)
@@ -289,12 +303,6 @@ class ClockStore(private val context: Context) {
         val KEY_DARK = stringPreferencesKey("darkMode")
         val KEY_AMOLED = booleanPreferencesKey("amoled")
 
-        val SEED_ALARMS = listOf(
-            Alarm(1, LocalTime.of(6, 40), "Gym", setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY)),
-            Alarm(2, LocalTime.of(7, 15), "Work", Alarm.WEEKDAYS),
-            Alarm(3, LocalTime.of(8, 0), "Standup", setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY), enabled = false),
-        )
-
         val SEED_CITIES = listOf(
             WorldCity(ZoneId.of("America/Los_Angeles"), "San Francisco", "United States"),
             WorldCity(ZoneId.of("Europe/London"), "London", "United Kingdom"),
@@ -302,6 +310,18 @@ class ClockStore(private val context: Context) {
         )
     }
 }
+
+internal val SEED_ALARMS = listOf(
+    Alarm(1, LocalTime.of(6, 40), "Gym", setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY), enabled = false),
+    Alarm(2, LocalTime.of(7, 15), "Work", Alarm.WEEKDAYS, enabled = false),
+    Alarm(3, LocalTime.of(8, 0), "Standup", setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY), enabled = false),
+)
+
+internal fun selectMissingAlarmsFallback(
+    recoveredFromCorruption: Boolean,
+    readMirror: () -> List<Alarm>,
+    seeds: List<Alarm> = SEED_ALARMS,
+): List<Alarm> = if (recoveredFromCorruption) readMirror() else seeds
 
 /* ── Settings ⇄ preferences ─────────────────────────────────────────────────────────────────── */
 
@@ -396,26 +416,28 @@ internal fun encodeAlarms(list: List<Alarm>) = JSONArray().apply {
 
 internal fun parseAlarms(s: String): List<Alarm> = runCatching {
     val arr = JSONArray(s)
-    (0 until arr.length()).map { i ->
-        val o = arr.getJSONObject(i)
-        val days = o.getJSONArray("days")
-        val rawDate = if (o.has("specificDate") && !o.isNull("specificDate")) o.get("specificDate") else null
-        val date = (rawDate as? String)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
-        Alarm(
-            id = o.getLong("id"),
-            time = LocalTime.ofSecondOfDay(o.getLong("time")),
-            label = o.optString("label", ""),
-            days = (0 until days.length()).map { DayOfWeek.of(days.getInt(it)) }.toSet(),
-            enabled = o.optBoolean("enabled", true),
-            vibrate = o.optBoolean("vibrate", true),
-            gradualVolume = o.optBoolean("gradualVolume", false),
-            soundUri = o.optString("sound").takeIf { it.isNotEmpty() },
-            snoozedUntilMillis = o.optLong("snoozed").takeIf { it > 0L },
-            skippedOccurrenceMillis = o.optLong("skippedOccurrence").takeIf { it > 0L },
-            skippedOccurrenceDate = runCatching { java.time.LocalDate.parse(o.optString("skippedDate")) }.getOrNull(),
-            specificDate = date,
-            invalidSpecificDate = rawDate?.takeIf { date == null }?.toString(),
-        ).normalizedSchedule()
+    (0 until arr.length()).mapNotNull { i ->
+        runCatching {
+            val o = arr.getJSONObject(i)
+            val days = o.getJSONArray("days")
+            val rawDate = if (o.has("specificDate") && !o.isNull("specificDate")) o.get("specificDate") else null
+            val date = (rawDate as? String)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+            Alarm(
+                id = o.getLong("id"),
+                time = LocalTime.ofSecondOfDay(o.getLong("time")),
+                label = o.optString("label", ""),
+                days = (0 until days.length()).map { DayOfWeek.of(days.getInt(it)) }.toSet(),
+                enabled = o.optBoolean("enabled", true),
+                vibrate = o.optBoolean("vibrate", true),
+                gradualVolume = o.optBoolean("gradualVolume", false),
+                soundUri = o.optString("sound").takeIf { it.isNotEmpty() },
+                snoozedUntilMillis = o.optLong("snoozed").takeIf { it > 0L },
+                skippedOccurrenceMillis = o.optLong("skippedOccurrence").takeIf { it > 0L },
+                skippedOccurrenceDate = runCatching { java.time.LocalDate.parse(o.optString("skippedDate")) }.getOrNull(),
+                specificDate = date,
+                invalidSpecificDate = rawDate?.takeIf { date == null }?.toString(),
+            ).normalizedSchedule()
+        }.getOrNull()
     }
 }.getOrDefault(emptyList())
 

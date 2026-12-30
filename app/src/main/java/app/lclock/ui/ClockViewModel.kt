@@ -203,13 +203,13 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteAlarm(id: Long) = viewModelScope.launch {
         // The UI owns the short exit animation now, so the persisted alarm can be removed
         // immediately. AlarmsScreen retains the card visually until its exit completes.
-        AlarmScheduler.cancel(ctx, id)
         store.updateAlarms { list -> list.filterNot { it.id == id } }
+        AlarmScheduler.cancel(ctx, id)
     }
 
     fun deleteAlarms(ids: Set<Long>) = viewModelScope.launch {
-        ids.forEach { id -> AlarmScheduler.cancel(ctx, id) }
         store.updateAlarms { list -> list.filterNot { it.id in ids } }
+        ids.forEach { id -> AlarmScheduler.cancel(ctx, id) }
     }
 
     /* ── World clock ────────────────────────────────────────────────────────────────────────── */
