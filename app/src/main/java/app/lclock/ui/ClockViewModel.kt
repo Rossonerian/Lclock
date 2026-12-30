@@ -212,6 +212,16 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
         ids.forEach { id -> AlarmScheduler.cancel(ctx, id) }
     }
 
+    fun restoreAlarm(alarm: Alarm, index: Int) = viewModelScope.launch {
+        val restored = alarm.restoredFor(java.time.ZonedDateTime.now())
+        store.updateAlarms { current ->
+            current.restoreAt(restored, index) { it.id }
+        }
+        if (restored.enabled) {
+            AlarmScheduler.schedule(ctx, restored)
+        }
+    }
+
     /* ── World clock ────────────────────────────────────────────────────────────────────────── */
 
     var newlyAddedCity by mutableStateOf<String?>(null)
@@ -235,6 +245,12 @@ class ClockViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeCities(ids: Set<String>) = viewModelScope.launch {
         store.updateCities { current -> current.filterNot { it.id in ids } }
+    }
+
+    fun restoreCity(city: WorldCity, index: Int) = viewModelScope.launch {
+        store.updateCities { current ->
+            current.restoreAt(city, index) { it.id }
+        }
     }
 
     fun reorderCities(fromIndex: Int, toIndex: Int) = viewModelScope.launch {

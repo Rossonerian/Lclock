@@ -13,15 +13,32 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+
 /** Cancels superseded requests, including requests still waiting for the host mutex. */
 internal class AlarmConfirmationPresenter(private val scope: CoroutineScope) {
     val hostState = SnackbarHostState()
     private var request: Job? = null
-    fun show(message: String) {
+    fun show(
+        message: String,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null,
+    ) {
         request?.cancel()
         request = scope.launch {
             hostState.currentSnackbarData?.dismiss()
-            hostState.showSnackbar(message)
+            val result = if (actionLabel == null) {
+                hostState.showSnackbar(message)
+            } else {
+                // Long also honors the longer timeouts people set in accessibility settings.
+                hostState.showSnackbar(
+                    message = message,
+                    actionLabel = actionLabel,
+                    duration = SnackbarDuration.Long,
+                )
+            }
+            if (result == SnackbarResult.ActionPerformed) {
+                onAction?.invoke()
+            }
         }
     }
 }
@@ -40,12 +57,29 @@ internal fun AlarmConfirmation(data: SnackbarData) {
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+        Row(Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(LClockIcons.AlarmRegular, contentDescription = null, modifier = Modifier.size(20.dp))
             // Wrap rather than clip if accessibility text cannot fit on one line.
-            Text(data.visuals.message, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = data.visuals.message,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            data.visuals.actionLabel?.let { label ->
+                TextButton(
+                    onClick = { data.performAction() },
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
         }
     }
     }
