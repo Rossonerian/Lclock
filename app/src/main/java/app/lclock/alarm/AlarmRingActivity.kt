@@ -64,6 +64,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -102,7 +103,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
  * Full-screen lockscreen ringing experience.
@@ -222,7 +222,7 @@ private fun RingingScreen(
 ) {
     val now by rememberWallTicker()
     val is24Hour = rememberSystem24HourFormat()
-    val locale = Locale.getDefault()
+    val locale = LocalConfiguration.current.locales[0]
     val localDateTime = remember(now) {
         ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), ZoneId.systemDefault())
     }
