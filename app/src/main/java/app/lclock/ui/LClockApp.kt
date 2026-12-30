@@ -65,6 +65,7 @@ import app.lclock.data.WorldClockStyle
 import app.lclock.design.components.GlassNavigationRail
 import app.lclock.design.components.GlassRailItem
 import app.lclock.design.components.LiquidBottomTab
+import app.lclock.design.components.NavigationLabel
 import app.lclock.design.components.LiquidBottomTabs
 import app.lclock.design.components.LiquidButtonVariant
 import app.lclock.design.components.LiquidIconButton
@@ -681,12 +682,7 @@ fun LClockApp(
                                         tint = tint,
                                         modifier = Modifier.size(22.dp),
                                     )
-                                    Text(
-                                        text = entry.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = tint,
-                                        maxLines = 1,
-                                    )
+                                    NavigationLabel(text = entry.label, color = tint, maxFontScale = 1.15f)
                                 }
                             }
                         }

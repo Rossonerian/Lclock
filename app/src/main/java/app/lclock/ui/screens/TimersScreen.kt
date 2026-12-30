@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -678,17 +679,21 @@ private fun TimerCardDigits(
     )
 }
 
+/** Four presets fit side by side up to about 115% text size; larger text gets two per row. */
+internal fun presetColumns(fontScale: Float): Int = if (fontScale > 1.15f) 2 else 4
+
 @Composable
 private fun QuickStartPresetsGrid(
     presets: List<Int>,
     onStartPreset: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val columns = presetColumns(LocalDensity.current.fontScale)
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        presets.chunked(4).forEach { row ->
+        presets.chunked(columns).forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -732,7 +737,7 @@ private fun QuickStartPresetsGrid(
                         }
                     }
                 }
-                repeat(4 - row.size) {
+                repeat(columns - row.size) {
                     Spacer(Modifier.weight(1f))
                 }
             }
@@ -746,11 +751,12 @@ private fun DraftPresetGrid(
     onPreset: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val columns = presetColumns(LocalDensity.current.fontScale)
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        presets.chunked(4).forEach { row ->
+        presets.chunked(columns).forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -776,7 +782,7 @@ private fun DraftPresetGrid(
                         )
                     }
                 }
-                repeat(4 - row.size) {
+                repeat(columns - row.size) {
                     Spacer(Modifier.weight(1f))
                 }
             }

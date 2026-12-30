@@ -304,11 +304,9 @@ fun LiquidBottomTabs(
             .then(dampedDragAnimation.modifier)
             .then(
                 if (effectiveTier == GlassTier.MINIMAL) {
-                    val pillBg = if (solidGlass) {
-                        lerp(MaterialTheme.colorScheme.surface, accentColor, if (isDark) 0.24f else 0.14f)
-                    } else {
-                        accentColor.copy(alpha = if (isDark) 0.24f else 0.14f)
-                    }
+                    // Always see-through: this pill is drawn over the selected icon and label. In
+                    // solid mode the bar beneath it is already opaque.
+                    val pillBg = accentColor.copy(alpha = if (isDark) 0.24f else 0.14f)
                     Modifier
                         .clip(Capsule())
                         .background(pillBg)
