@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -20,6 +22,7 @@ import app.lclock.data.ClockStore
 import app.lclock.data.DirectBootAlarmStore
 import app.lclock.data.SILENT
 import app.lclock.data.credentialStorageAvailable
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -145,7 +148,13 @@ class AlarmService : Service() {
                     return@launch
                 }
                 val store = ClockStore(this@AlarmService)
-                val timers = store.timersNow()
+                val settings = store.settingsNow()
+                // A cancel saves first and then counts up, so an unchanged count means this list is current.
+                var timers: List<app.lclock.core.ClockTimer>
+                do {
+                    val stopsBefore = timerStops.get()
+                    timers = store.timersNow()
+                } while (timerStops.get() != stopsBefore)
                 val finished = if (timerId > 0L) {
                     timers.firstOrNull { it.id == timerId && it.state == app.lclock.core.TimerState.FINISHED }
                 } else {
@@ -155,7 +164,6 @@ class AlarmService : Service() {
                     if (!active) stopWithoutRinging(startId)
                     return@launch
                 }
-                val settings = store.settingsNow()
                 ring(
                     ringing = Ringing(
                         id = finished.id,
@@ -263,8 +271,14 @@ class AlarmService : Service() {
             context.stopService(Intent(context, AlarmService::class.java))
         }
 
+        private val timerStops = AtomicInteger()
+        private val mainHandler = Handler(Looper.getMainLooper())
+
+        /** Call after the timer change is saved. Never stops a ringing alarm. */
         fun stopTimer(context: Context, timerId: Long?) {
-            if (timerActionStopsRinger(ringing.value, timerId)) stop(context)
+            timerStops.incrementAndGet()
+            // On the main thread, where the chime starts, so the two cannot overlap.
+            mainHandler.post { if (timerActionStopsRinger(ringing.value, timerId)) stop(context) }
         }
 
         internal fun canUseFullScreenIntent(context: Context): Boolean {
