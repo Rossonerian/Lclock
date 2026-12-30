@@ -10,21 +10,41 @@ private val combiningMarks = Regex("\\p{M}+")
 internal fun normalizeCitySearch(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFD)
     .replace(combiningMarks, "").lowercase(Locale.ROOT).trim()
 
-internal data class CatalogueCity(val location: WorldCity, val countryCode: String, val names: Set<String>) {
-    val normalizedNames = normalizeCitySearch(names.joinToString("\n")).split('\n').toSet()
-    val normalizedCity = normalizeCitySearch(location.city)
-    val searchText = normalizedNames.joinToString("\n") + "\n" +
-        normalizeCitySearch("${location.region}\n$countryCode\n${location.zone.id}")
+/**
+ * One searchable city. The list holds over 34,000 of these, so each keeps a single search string
+ * instead of a set of names: with sets the list did not fit in a phone's app memory.
+ */
+internal class CatalogueCity(val location: WorldCity, val countryCode: String, names: Collection<String>) {
+    // Each name sits between line breaks, then the region, country code and time zone follow.
+    private val searchText: String
+    private val namesEnd: Int
+
+    init {
+        val normalizedNames = "\n" + normalizeCitySearch(names.joinToString("\n")) + "\n"
+        namesEnd = normalizedNames.length
+        searchText = normalizedNames + normalizeCitySearch("${location.region}\n$countryCode\n${location.zone.id}")
+    }
+
+    /** True when [query], already normalized, is one of this city's names. */
+    fun hasExactName(query: String): Boolean {
+        val at = searchText.indexOf("\n$query\n")
+        return at >= 0 && at + query.length + 2 <= namesEnd
+    }
 
     fun matches(tokens: List<String>): Boolean = tokens.all { it in searchText }
 }
 
-/** Population-ordered GeoNames records. Parse failures are surfaced, never silently lost. */
-internal fun readCityCatalogue(reader: Reader, resolveZone: (String) -> ZoneId = ZoneId::of): List<CatalogueCity> =
-    reader.buffered().lineSequence().filter { it.isNotBlank() }.map { line ->
+/**
+ * Population-ordered GeoNames records. Malformed records throw. A city whose time zone is newer
+ * than the phone's time zone data is left out, because its time cannot be shown and one such
+ * city must not hide the whole list.
+ */
+internal fun readCityCatalogue(reader: Reader, resolveZone: (String) -> ZoneId? = ZoneId::of): List<CatalogueCity> =
+    reader.buffered().lineSequence().filter { it.isNotBlank() }.mapNotNull { line ->
         val f = line.split('\t')
         require(f.size == 9) { "Invalid city catalogue record" }
-        val city = WorldCity(resolveZone(f[4]), f[1], f[2], "geonames:${f[0]}", f[5].toDouble(), f[6].toDouble())
+        val zone = resolveZone(f[4]) ?: return@mapNotNull null
+        val city = WorldCity(zone, f[1], f[2], "geonames:${f[0]}", f[5].toDouble(), f[6].toDouble())
         require(city.latitude!! in -90.0..90.0 && city.longitude!! in -180.0..180.0)
         CatalogueCity(city, f[3], (f[8].split('|') + city.city).filter { it.isNotBlank() }.toSet())
     }.toList()
@@ -43,8 +63,8 @@ internal fun searchCityCatalogue(all: List<CatalogueCity>, existing: List<WorldC
     // Exact names take precedence over aliases containing the query and country-wide matches.
     return matches.sortedBy { entry ->
         when {
-            q in entry.normalizedNames -> 0
-            entry.normalizedCity.startsWith(q) -> 1
+            entry.hasExactName(q) -> 0
+            normalizeCitySearch(entry.location.city).startsWith(q) -> 1
             else -> 2
         }
     }.take(if (q.isEmpty()) 6 else 200).map { it.location }.toList()

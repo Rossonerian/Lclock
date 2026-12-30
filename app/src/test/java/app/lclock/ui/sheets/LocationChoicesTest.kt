@@ -1,5 +1,6 @@
 package app.lclock.ui.sheets
 
+import app.lclock.core.CatalogueCity
 import app.lclock.core.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -15,6 +16,35 @@ class LocationChoicesTest {
         private val cities by lazy {
             GZIPInputStream(asset("world-cities.tsv.gzip").inputStream()).reader().use { readCityCatalogue(it) }
         }
+        // Read straight from the file, so the search is checked against every bundled name.
+        private val aliases by lazy {
+            GZIPInputStream(asset("world-cities.tsv.gzip").inputStream()).reader().useLines { lines ->
+                lines.filter { it.isNotBlank() }.map { it.split('\t') }
+                    .associate { f -> "geonames:${f[0]}" to f[8].split('|').filter { it.isNotBlank() } }
+            }
+        }
+    }
+
+    @Test fun exactNameMatchesWholeNamesOnlyAndNotRegionOrCountry() {
+        val entry = CatalogueCity(
+            WorldCity(java.time.ZoneId.of("Europe/London"), "London", "England", "geonames:2", 51.5, -0.1),
+            "GB",
+            listOf("London", "Londres"),
+        )
+        assertTrue(entry.hasExactName("london"))
+        assertTrue(entry.hasExactName("londres"))
+        assertFalse(entry.hasExactName("lond"))
+        assertFalse(entry.hasExactName("gb"))
+        assertFalse(entry.hasExactName("england"))
+    }
+
+    @Test fun cityWithATimeZoneUnknownToThePhoneIsLeftOutAndTheRestStillLoad() {
+        val lines = "1\tCoyhaique\tAysen, Chile\tCL\tAmerica/Coyhaique\t-45.5\t-72.0\t50000\tCoyhaique\n" +
+            "2\tLondon\tEngland\tGB\tEurope/London\t51.5\t-0.1\t9000000\tLondon\n"
+        val loaded = readCityCatalogue(lines.reader()) { id ->
+            if (id == "America/Coyhaique") null else java.time.ZoneId.of(id)
+        }
+        assertEquals(listOf("London"), loaded.map { it.location.city })
     }
 
     @Test fun everyBundledRecordHasUniqueIdentityValidZoneAndCoordinatesAndCountryCoverageIsUnchanged() {
@@ -31,7 +61,7 @@ class LocationChoicesTest {
             assertTrue(city.region.isNotBlank())
             assertTrue(city.latitude!! in -90.0..90.0)
             assertTrue(city.longitude!! in -180.0..180.0)
-            assertTrue(entry.names.isNotEmpty())
+            assertTrue(aliases.getValue(city.id).isNotEmpty())
             city.timeAt(Instant.parse("2026-01-01T00:00:00Z").toEpochMilli())
             city.timeAt(Instant.parse("2026-07-01T00:00:00Z").toEpochMilli())
         }
@@ -39,7 +69,7 @@ class LocationChoicesTest {
 
     @Test fun everyBundledCityAndAliasMatchesTheProductionSearchPredicate() {
         for (entry in cities) {
-            for (name in entry.names + entry.location.region + entry.countryCode) {
+            for (name in aliases.getValue(entry.location.id) + entry.location.city + entry.location.region + entry.countryCode) {
                 val tokens = normalizeCitySearch(name).split(Regex("\\s+")).filter { it.isNotEmpty() }
                 assertTrue("Unsearchable name: $name (${entry.location.id})", entry.matches(tokens))
             }
