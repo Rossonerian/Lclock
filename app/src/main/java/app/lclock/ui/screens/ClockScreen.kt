@@ -236,7 +236,8 @@ fun ClockScreen(
                             hasCities = cities.isNotEmpty(),
                             isReordering = isReordering,
                             onToggleReorder = { isReordering = !isReordering },
-                            modifier = Modifier.padding(end = 72.dp),
+                            // Clears the clock style and settings buttons floating above this row.
+                            modifier = Modifier.padding(end = 128.dp),
                         )
                     }
                     worldClockCardItems(

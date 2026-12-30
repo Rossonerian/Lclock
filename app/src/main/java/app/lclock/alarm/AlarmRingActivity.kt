@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -57,7 +56,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -260,18 +258,15 @@ private fun RingingScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .offset(y = (-330).dp)
-                .size(800.dp)
-                .graphicsLayer {
-                    scaleX = decorativeScale
-                    scaleY = decorativeScale
-                }
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-        )
+        // Drawn, not laid out: the circle is wider than a phone, and a sized box would be squeezed.
+        val circleColor = MaterialTheme.colorScheme.primaryContainer
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawCircle(
+                color = circleColor,
+                radius = 400.dp.toPx() * decorativeScale,
+                center = androidx.compose.ui.geometry.Offset(size.width / 2f, 70.dp.toPx()),
+            )
+        }
 
         BoxWithConstraints(
             modifier = Modifier
