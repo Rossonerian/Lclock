@@ -830,7 +830,7 @@ internal fun DraftTimeDisplay(
         maxLines = 1,
         softWrap = false,
         onTextLayout = { result ->
-            if (result.didOverflowWidth && scale > 0.35f) {
+            if ((result.didOverflowWidth || result.isLineEllipsized(0)) && scale > 0.35f) {
                 scale *= 0.9f
             }
         },
@@ -993,7 +993,7 @@ private fun AutoShrinkText(
         maxLines = 1,
         softWrap = false,
         onTextLayout = { result ->
-            if (result.didOverflowWidth && scale > 0.35f) {
+            if ((result.didOverflowWidth || result.isLineEllipsized(0)) && scale > 0.35f) {
                 scale *= 0.9f
             }
         },

@@ -6,9 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -174,8 +172,11 @@ fun AlarmEditorContent(
     )
     val dateError = candidate.dateIssue(ZonedDateTime.now())
 
+    Column(modifier = modifier.fillMaxWidth()) {
+    // Only the fields scroll, so Delete and Save stay in reach on every screen height.
     Column(
-        modifier = modifier
+        modifier = Modifier
+            .weight(1f, fill = false)
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 12.dp),
@@ -335,7 +336,7 @@ fun AlarmEditorContent(
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             Row(
                 modifier = Modifier
@@ -354,7 +355,7 @@ fun AlarmEditorContent(
                 )
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             Row(
                 modifier = Modifier
@@ -384,11 +385,12 @@ fun AlarmEditorContent(
                 )
             }
         }
+    }
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -422,7 +424,6 @@ fun AlarmEditorContent(
                 Text("Save", style = LClockTypography.BodyStrong)
             }
         }
-        Spacer(Modifier.height(12.dp))
     }
 
     if (showDatePicker) {

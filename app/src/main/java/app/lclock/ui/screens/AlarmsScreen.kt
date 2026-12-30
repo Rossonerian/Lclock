@@ -501,7 +501,7 @@ private fun AutoShrinkSingleLineText(
         softWrap = false,
         overflow = TextOverflow.Ellipsis,
         onTextLayout = { result ->
-            if (result.didOverflowWidth && fontSize > minFontSize) {
+            if ((result.didOverflowWidth || result.isLineEllipsized(0)) && fontSize > minFontSize) {
                 fontSize = (fontSize.value * 0.9f).coerceAtLeast(minFontSize.value).sp
             }
         },

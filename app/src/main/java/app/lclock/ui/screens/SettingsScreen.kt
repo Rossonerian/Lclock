@@ -569,7 +569,7 @@ private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
 private fun SettingsDivider() {
     HorizontalDivider(
         thickness = 1.dp,
-        color = MaterialTheme.colorScheme.outline,
+        color = MaterialTheme.colorScheme.outlineVariant,
     )
 }
 

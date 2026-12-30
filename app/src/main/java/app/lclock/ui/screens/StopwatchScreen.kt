@@ -106,7 +106,7 @@ fun StopwatchScreen(
             modifier = modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(top = topContentPadding, bottom = bottomContentPadding),
+                .padding(bottom = bottomContentPadding),
             contentPaddingDp = 0.dp,
             paneSpacing = 16.dp,
             leftPane = {
@@ -179,7 +179,7 @@ fun StopwatchScreen(
             modifier = modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(top = topContentPadding, bottom = bottomContentPadding),
+                .padding(bottom = bottomContentPadding),
         ) {
             LazyColumn(
                 modifier = Modifier
@@ -439,7 +439,7 @@ private fun CompletedLapRow(
             .background(MaterialTheme.colorScheme.surface),
     ) {
         HorizontalDivider(
-            color = MaterialTheme.colorScheme.outline,
+            color = MaterialTheme.colorScheme.outlineVariant,
             thickness = 1.dp,
         )
         Row(
