@@ -25,12 +25,12 @@ internal class AlarmAudio(private val context: Context, private val looping: Boo
             val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                 .setAudioAttributes(attributes).setAcceptsDelayedFocusGain(true)
                 .setOnAudioFocusChangeListener({ change ->
-                    changed(change == AudioManager.AUDIOFOCUS_GAIN)
+                    focusChangeAllowsSound(change, looping)?.let(changed)
                 }, Handler(Looper.getMainLooper())).build()
             focus = request
             val result = audio.requestAudioFocus(request)
             Log.i("AlarmAudio", "focus=$result")
-            return result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            return mayPlayAfterRequest(result, looping)
         }
         override fun abandonFocus() { focus?.let { audio.abandonAudioFocusRequest(it) }; focus = null }
         override fun create(source: String): SoundPlayback.Player {
@@ -114,4 +114,19 @@ internal class AlarmAudio(private val context: Context, private val looping: Boo
     fun pause(): Unit { playback.pause() }
     fun resume(): Unit { playback.resume() }
     fun stop(): Unit { playback.stop() }
+}
+
+/**
+ * A ringing alarm must never stay silent when Android refuses, delays, or permanently revokes
+ * audio focus, whereas sound previews still defer to focus rules.
+ */
+internal fun mayPlayAfterRequest(result: Int, ringing: Boolean): Boolean =
+    ringing || result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+internal fun focusChangeAllowsSound(change: Int, ringing: Boolean): Boolean? = when (change) {
+    AudioManager.AUDIOFOCUS_GAIN -> true
+    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> false
+    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> null
+    AudioManager.AUDIOFOCUS_LOSS -> if (ringing) null else false
+    else -> null
 }

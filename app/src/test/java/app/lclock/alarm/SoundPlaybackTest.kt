@@ -86,4 +86,20 @@ class SoundPlaybackTest {
         s.stop(); s.resume(); focus(true)
         assertEquals(2, p.starts); assertEquals(1, p.releases)
     }
+    @Test fun repeatedGainWhilePlayingDoesNotRestart() {
+        val f = Fake(); val s = SoundPlayback(f)
+        s.play(listOf("custom")); val p = f.players.single(); p.ready()
+        assertEquals(1, p.starts)
+        f.focus(true)
+        assertEquals(1, p.starts)
+    }
+    @Test fun lossFollowedByGainRestartsPlayback() {
+        val f = Fake(); val s = SoundPlayback(f)
+        s.play(listOf("custom")); val p = f.players.single(); p.ready()
+        assertEquals(1, p.starts)
+        f.focus(false)
+        assertEquals(1, p.pauses)
+        f.focus(true)
+        assertEquals(2, p.starts)
+    }
 }

@@ -57,7 +57,7 @@ internal class SoundPlayback(private val backend: Backend) {
     private fun requestFocus(token: Int) {
         val focusToken = ++focusGeneration
         focused = backend.requestFocus { gained ->
-            if (token == generation && focusToken == focusGeneration && active && !paused) {
+            if (token == generation && focusToken == focusGeneration && active && !paused && gained != focused) {
                 focused = gained
                 player?.let { if (gained && ready) it.start() else if (ready) it.pause() }
             }
