@@ -5,61 +5,107 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.lclock.applyClockOrientationPolicy
 import app.lclock.data.ClockSettings
 import app.lclock.data.ClockStore
+import app.lclock.data.DarkMode
 import app.lclock.data.credentialStorageAvailable
-import app.lclock.design.components.LiquidButton
-import app.lclock.design.components.LiquidButtonVariant
-import app.lclock.design.glass.GlassAmbientBackground
-import app.lclock.design.glass.GlassPresets
-import app.lclock.design.glass.LocalGlassStyle
-import app.lclock.design.glass.LocalGlassTier
-import app.lclock.design.glass.LocalSolidGlass
-import app.lclock.design.glass.effectiveGlassTier
-import app.lclock.design.glass.isHighContrastEnabled
-import app.lclock.design.glass.resolveGlassTier
+import app.lclock.design.motion.LocalMotionLevel
+import app.lclock.design.motion.MotionLevel
+import app.lclock.design.motion.SystemMotionScale
 import app.lclock.design.theme.LClockTheme
 import app.lclock.design.theme.LClockTypography
 import app.lclock.ui.rememberSystem24HourFormat
 import app.lclock.ui.rememberWallTicker
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import app.lclock.ui.responsive.LocalAppWindowSizeInfo
+import app.lclock.ui.responsive.rememberAppWindowSizeInfo
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.time.LocalTime
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
- * Full-screen lockscreen ringing experience in Liquid Glass.
+ * Full-screen lockscreen ringing experience.
  */
 class AlarmRingActivity : ComponentActivity() {
 
@@ -107,7 +153,7 @@ class AlarmRingActivity : ComponentActivity() {
         }
 
         setContent {
-            val settingsFlow = androidx.compose.runtime.remember(store) {
+            val settingsFlow = remember(store) {
                 if (applicationContext.credentialStorageAvailable()) {
                     store.settings.map { it as ClockSettings? }
                 } else {
@@ -117,17 +163,16 @@ class AlarmRingActivity : ComponentActivity() {
             val loadedSettings by settingsFlow.collectAsStateWithLifecycle(initialValue = null)
             val settings = loadedSettings ?: ClockSettings()
             val context = LocalContext.current
-            val deviceTier = resolveGlassTier(context)
-            val highContrast = isHighContrastEnabled(context)
-            val solidGlass = settings.theme.reduceTransparency || highContrast
-            val glassTier = effectiveGlassTier(deviceTier, settings.theme.reduceTransparency, highContrast)
-            val glassStyle = GlassPresets.ClearGlass
+            val motionLevel = SystemMotionScale.resolve(
+                context,
+                settings.theme.motionLevelOverride.toMotionLevelOrNull(),
+            )
+            val windowSizeInfo = rememberAppWindowSizeInfo()
 
-            LClockTheme(settings.theme) {
+            LClockTheme(settings.theme.copy(darkMode = DarkMode.DARK)) {
                 CompositionLocalProvider(
-                    LocalGlassStyle provides glassStyle,
-                    LocalGlassTier provides glassTier,
-                    LocalSolidGlass provides solidGlass,
+                    LocalMotionLevel provides motionLevel,
+                    LocalAppWindowSizeInfo provides windowSizeInfo,
                 ) {
                     RingingScreen(
                         label = label,
@@ -176,76 +221,403 @@ private fun RingingScreen(
     onDismiss: () -> Unit,
 ) {
     val now by rememberWallTicker()
-    val time = LocalTime.now()
     val is24Hour = rememberSystem24HourFormat()
-    val formattedTime = if (is24Hour) {
-        "%02d:%02d".format(time.hour, time.minute)
-    } else {
-        "%d:%02d %s".format((time.hour % 12).takeIf { it != 0 } ?: 12, time.minute, if (time.hour < 12) "AM" else "PM")
+    val locale = Locale.getDefault()
+    val localDateTime = remember(now) {
+        ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), ZoneId.systemDefault())
     }
-    val backdrop = rememberLayerBackdrop()
+    val formattedTime = remember(localDateTime, is24Hour, locale) {
+        val pattern = if (is24Hour) "HH:mm" else "h:mm a"
+        localDateTime.format(DateTimeFormatter.ofPattern(pattern, locale))
+    }
+    val formattedDate = remember(localDateTime, locale) {
+        localDateTime.format(DateTimeFormatter.ofPattern("EEEE d MMMM", locale))
+    }
+    val alarmTitle = label.ifBlank { "Alarm" }
+    val motionLevel = LocalMotionLevel.current
+    val windowSizeInfo = LocalAppWindowSizeInfo.current
+    val useSideBySide =
+        windowSizeInfo.screenWidthDp > windowSizeInfo.screenHeightDp || windowSizeInfo.isHeightCompact
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            GlassAmbientBackground(animate = true)
-        }
+    val decorativeScale = if (motionLevel == MotionLevel.STANDARD) {
+        val transition = rememberInfiniteTransition(label = "ringingGlow")
+        val animated by transition.animateFloat(
+            initialValue = 0.96f,
+            targetValue = 1.04f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "ringingGlowScale",
+        )
+        animated
+    } else {
+        1f
+    }
 
-        Column(
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .offset(y = (-330).dp)
+                .size(800.dp)
+                .graphicsLayer {
+                    scaleX = decorativeScale
+                    scaleY = decorativeScale
+                }
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+        )
+
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .safeDrawingPadding()
-                .padding(horizontal = 28.dp, vertical = 40.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween,
+                .safeDrawingPadding(),
         ) {
-            Spacer(Modifier.height(24.dp))
+            val viewportMinHeight = maxHeight
+            val scrollState = rememberScrollState()
 
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = formattedTime,
-                    style = LClockTypography.HeroDisplay,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    text = label.ifBlank { "Alarm" },
-                    style = LClockTypography.SectionTitle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
-
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                LiquidButton(
-                    onClick = onDismiss,
-                    backdrop = backdrop,
-                    variant = LiquidButtonVariant.PRIMARY_TINTED,
+            if (useSideBySide) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(60.dp)
-                        .semantics { contentDescription = "Dismiss alarm" },
+                        .heightIn(min = viewportMinHeight)
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = 24.dp, vertical = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
-                    Text("Dismiss", style = LClockTypography.SectionTitle)
+                    ClockHeaderBlock(
+                        title = alarmTitle,
+                        timeText = formattedTime,
+                        dateText = formattedDate,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AlarmActionBlock(
+                        snoozeMinutes = snoozeMinutes,
+                        onSnooze = onSnooze,
+                        onDismiss = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-
-                LiquidButton(
-                    onClick = onSnooze,
-                    backdrop = backdrop,
-                    variant = LiquidButtonVariant.CLEAR_GLASS,
+            } else {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
-                        .semantics { contentDescription = "Snooze alarm for $snoozeMinutes minutes" },
+                        .heightIn(min = viewportMinHeight)
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = 24.dp, vertical = 36.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("Snooze · $snoozeMinutes min", style = LClockTypography.BodyStrong)
+                    ClockHeaderBlock(
+                        title = alarmTitle,
+                        timeText = formattedTime,
+                        dateText = formattedDate,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(32.dp))
+                    AlarmActionBlock(
+                        snoozeMinutes = snoozeMinutes,
+                        onSnooze = onSnooze,
+                        onDismiss = onDismiss,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ClockHeaderBlock(
+    title: String,
+    timeText: String,
+    dateText: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = title,
+            style = LClockTypography.SectionTitle.copy(
+                fontSize = 28.sp,
+                lineHeight = 36.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum",
+            ),
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(16.dp))
+        ShrinkToFitTimeText(
+            text = timeText,
+            baseStyle = LClockTypography.HeroDisplay.copy(
+                fontSize = 132.sp,
+                lineHeight = 132.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = (-5).sp,
+                fontFeatureSettings = "tnum",
+            ),
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = dateText,
+            style = LClockTypography.Body.copy(
+                fontSize = 18.sp,
+                lineHeight = 24.sp,
+                fontFeatureSettings = "tnum",
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun AlarmActionBlock(
+    snoozeMinutes: Int,
+    onSnooze: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val snoozeDurationText = "$snoozeMinutes minute${if (snoozeMinutes == 1) "" else "s"}"
+    var holdState by remember { mutableStateOf(HoldToStopState()) }
+
+    DisposableEffect(Unit) {
+        onDispose { holdState = holdState.reset() }
+    }
+
+    LaunchedEffect(holdState.isHolding) {
+        if (!holdState.isHolding) return@LaunchedEffect
+        while (holdState.isHolding) {
+            val next = holdState.advance(SystemClock.elapsedRealtime())
+            holdState = next
+            if (next.isDone) {
+                onDismiss()
+                break
+            }
+            delay(16L)
+        }
+    }
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Button(
+            onClick = onSnooze,
+            shape = RoundedCornerShape(48.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
+            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 132.dp)
+                .semantics {
+                    contentDescription = "Snooze alarm for $snoozeDurationText"
+                },
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "Snooze",
+                    style = LClockTypography.SectionTitle.copy(
+                        fontSize = 34.sp,
+                        lineHeight = 39.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = snoozeDurationText,
+                    style = LClockTypography.Body.copy(
+                        fontSize = 18.sp,
+                        lineHeight = 24.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(64.dp))
+
+        val ringTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+        val ringProgressColor = MaterialTheme.colorScheme.primary
+
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(140.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surface)
+                .focusable()
+                .onKeyEvent { event ->
+                    val isActivationKey =
+                        event.key == Key.Enter ||
+                            event.key == Key.NumPadEnter ||
+                            event.key == Key.Spacebar ||
+                            event.key == Key.DirectionCenter
+                    if (isActivationKey && event.type == KeyEventType.KeyUp) {
+                        onDismiss()
+                        true
+                    } else {
+                        false
+                    }
+                }
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "Stop alarm"
+                    role = Role.Button
+                    onClick(label = "Stop alarm") {
+                        onDismiss()
+                        true
+                    }
+                }
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        holdState = holdState.start(SystemClock.elapsedRealtime())
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val activePointer = event.changes.firstOrNull { it.pressed }
+                                if (activePointer == null ||
+                                    activePointer.isConsumed ||
+                                    activePointer.position.x < 0f ||
+                                    activePointer.position.x > size.width.toFloat() ||
+                                    activePointer.position.y < 0f ||
+                                    activePointer.position.y > size.height.toFloat()
+                                ) {
+                                    holdState = holdState.reset()
+                                    break
+                                }
+                                // Keep a drifting finger from turning the hold into a scroll.
+                                event.changes.forEach { it.consume() }
+                            }
+                        } finally {
+                            if (holdState.isHolding && !holdState.isDone) {
+                                holdState = holdState.reset()
+                            }
+                        }
+                    }
+                },
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val strokeWidth = 5.dp.toPx()
+                val inset = strokeWidth / 2f
+                val arcSize = androidx.compose.ui.geometry.Size(
+                    width = size.width - strokeWidth,
+                    height = size.height - strokeWidth,
+                )
+                val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+                drawArc(
+                    color = ringTrackColor,
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokeWidth),
+                )
+                if (holdState.progress > 0f) {
+                    drawArc(
+                        color = ringProgressColor,
+                        startAngle = -90f,
+                        sweepAngle = 360f * holdState.progress,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                    )
+                }
+            }
+
+            Text(
+                text = "Stop",
+                style = LClockTypography.SectionTitle.copy(
+                    fontSize = 24.sp,
+                    lineHeight = 28.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        Text(
+            text = if (holdState.isHolding) "Keep holding" else "Hold to stop",
+            style = LClockTypography.Body.copy(
+                fontSize = 16.sp,
+                lineHeight = 22.sp,
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun ShrinkToFitTimeText(
+    text: String,
+    baseStyle: TextStyle,
+    modifier: Modifier = Modifier,
+) {
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        val maxWidthPx = with(density) { maxWidth.roundToPx() }.coerceAtLeast(1)
+        val fittedStyle = remember(text, baseStyle, maxWidthPx, density.fontScale) {
+            var sizeSp = baseStyle.fontSize.value
+            val minSizeSp = 24f
+            var candidate = baseStyle.copy(
+                fontSize = sizeSp.sp,
+                lineHeight = sizeSp.sp,
+                fontFeatureSettings = "tnum",
+            )
+            while (sizeSp > minSizeSp) {
+                val measured = textMeasurer.measure(
+                    text = text,
+                    style = candidate,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                if (measured.size.width <= maxWidthPx && !measured.didOverflowWidth) {
+                    break
+                }
+                sizeSp = (sizeSp - 4f).coerceAtLeast(minSizeSp)
+                candidate = baseStyle.copy(
+                    fontSize = sizeSp.sp,
+                    lineHeight = sizeSp.sp,
+                    letterSpacing = (baseStyle.letterSpacing.value * (sizeSp / baseStyle.fontSize.value)).sp,
+                    fontFeatureSettings = "tnum",
+                )
+            }
+            candidate
+        }
+        Text(
+            text = text,
+            style = fittedStyle,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
