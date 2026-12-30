@@ -34,6 +34,7 @@ import app.lclock.design.glass.GlassStyle
 import app.lclock.design.glass.GlassTier
 import app.lclock.design.glass.LocalGlassStyle
 import app.lclock.design.glass.LocalGlassTier
+import app.lclock.design.glass.LocalSolidGlass
 import app.lclock.design.motion.LocalMotionLevel
 import app.lclock.design.motion.MotionLevel
 import app.lclock.design.theme.LocalIsDarkTheme
@@ -89,11 +90,12 @@ fun LiquidButton(
         LiquidButtonVariant.CLEAR_GLASS -> Color.Unspecified
     }
     val contentColor = when (variant) {
-        LiquidButtonVariant.PRIMARY_TINTED -> Color.White
-        LiquidButtonVariant.DESTRUCTIVE -> Color.White
+        LiquidButtonVariant.PRIMARY_TINTED -> MaterialTheme.colorScheme.onPrimary
+        LiquidButtonVariant.DESTRUCTIVE -> MaterialTheme.colorScheme.onError
         LiquidButtonVariant.CLEAR_GLASS -> MaterialTheme.colorScheme.onSurface
     }.let { if (enabled) it else it.copy(alpha = 0.45f) }
 
+    val solidGlass = LocalSolidGlass.current
     val clearSurface = if (isDark) {
         Color(0xFF1E2025).copy(alpha = (style.surfaceOpacity + 0.14f).coerceIn(0.32f, 0.72f))
     } else {
@@ -106,7 +108,9 @@ fun LiquidButton(
         val bg = when (variant) {
             LiquidButtonVariant.PRIMARY_TINTED -> primary
             LiquidButtonVariant.DESTRUCTIVE -> error
-            LiquidButtonVariant.CLEAR_GLASS -> clearSurface.copy(alpha = if (isDark) 0.90f else 0.94f)
+            LiquidButtonVariant.CLEAR_GLASS ->
+                if (solidGlass) MaterialTheme.colorScheme.surface
+                else clearSurface.copy(alpha = if (isDark) 0.90f else 0.94f)
         }
         Modifier
             .clip(Capsule())
@@ -220,10 +224,12 @@ fun LiquidIconButton(
         LiquidButtonVariant.CLEAR_GLASS -> Color.Unspecified
     }
     val iconColor = when (variant) {
-        LiquidButtonVariant.PRIMARY_TINTED, LiquidButtonVariant.DESTRUCTIVE -> Color.White
+        LiquidButtonVariant.PRIMARY_TINTED -> MaterialTheme.colorScheme.onPrimary
+        LiquidButtonVariant.DESTRUCTIVE -> MaterialTheme.colorScheme.onError
         LiquidButtonVariant.CLEAR_GLASS -> MaterialTheme.colorScheme.onSurface
     }.let { if (enabled) it else it.copy(alpha = 0.45f) }
 
+    val solidGlass = LocalSolidGlass.current
     val clearSurface = if (isDark) {
         Color(0xFF1E2025).copy(alpha = (style.surfaceOpacity + 0.14f).coerceIn(0.32f, 0.72f))
     } else {
@@ -236,7 +242,9 @@ fun LiquidIconButton(
         val bg = when (variant) {
             LiquidButtonVariant.PRIMARY_TINTED -> primary
             LiquidButtonVariant.DESTRUCTIVE -> error
-            LiquidButtonVariant.CLEAR_GLASS -> clearSurface.copy(alpha = if (isDark) 0.90f else 0.94f)
+            LiquidButtonVariant.CLEAR_GLASS ->
+                if (solidGlass) MaterialTheme.colorScheme.surface
+                else clearSurface.copy(alpha = if (isDark) 0.90f else 0.94f)
         }
         Modifier
             .clip(Capsule())

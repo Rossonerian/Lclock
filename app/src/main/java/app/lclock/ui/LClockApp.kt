@@ -69,10 +69,13 @@ import app.lclock.design.components.LiquidButtonVariant
 import app.lclock.design.components.LiquidCard
 import app.lclock.design.components.LiquidIconButton
 import app.lclock.design.glass.GlassAmbientBackground
-import app.lclock.design.glass.GlassDebugOverlay
+import app.lclock.design.glass.GlassPresets
 import app.lclock.design.glass.GlassShaderWarmUp
 import app.lclock.design.glass.LocalGlassStyle
 import app.lclock.design.glass.LocalGlassTier
+import app.lclock.design.glass.LocalSolidGlass
+import app.lclock.design.glass.effectiveGlassTier
+import app.lclock.design.glass.isHighContrastEnabled
 import app.lclock.design.glass.resolveGlassTier
 import app.lclock.design.motion.LocalMotionLevel
 import app.lclock.design.motion.MotionLevel
@@ -135,8 +138,11 @@ fun LClockApp(
     val stopwatch by vm.stopwatch.collectAsStateWithLifecycle()
 
     val motionLevel = SystemMotionScale.resolve(context, settings.theme.motionLevelOverride.toMotionLevelOrNull())
-    val glassTier = settings.theme.glassTierOverride.toGlassTierOrNull() ?: resolveGlassTier(context)
-    val glassStyle = settings.theme.glassPreset.toGlassStyle()
+    val deviceTier = resolveGlassTier(context)
+    val highContrast = isHighContrastEnabled(context)
+    val solidGlass = settings.theme.reduceTransparency || highContrast
+    val glassTier = effectiveGlassTier(deviceTier, settings.theme.reduceTransparency, highContrast)
+    val glassStyle = GlassPresets.ClearGlass
     val windowSizeInfo = rememberAppWindowSizeInfo()
 
     // Refresh widgets when app theme changes
@@ -147,13 +153,12 @@ fun LClockApp(
         }
     }
 
-    var showDebugOverlay by rememberSaveable { mutableStateOf(false) }
-
     LClockTheme(settings.theme) {
         CompositionLocalProvider(
             LocalMotionLevel provides motionLevel,
             LocalGlassStyle provides glassStyle,
             LocalGlassTier provides glassTier,
+            LocalSolidGlass provides solidGlass,
             LocalAppWindowSizeInfo provides windowSizeInfo,
         ) {
             if (!settings.hasCompletedInitialSetup) {
@@ -514,17 +519,6 @@ fun LClockApp(
                     }
                 }
 
-                if (showDebugOverlay) {
-                    GlassDebugOverlay(
-                        tier = glassTier,
-                        presetName = settings.theme.glassPreset.label,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .windowInsetsPadding(WindowInsets.statusBars)
-                            .padding(top = 56.dp, start = 16.dp),
-                    )
-                }
-
                 if (showSettings) {
                     Box(
                         modifier = Modifier
@@ -537,8 +531,6 @@ fun LClockApp(
                     ) {
                         SettingsScreen(
                             settings = settings,
-                            debugOverlay = showDebugOverlay,
-                            onToggleDebugOverlay = { showDebugOverlay = it },
                             onChange = vm::updateSettings,
                             onBack = ::closeSettings,
                         )
@@ -618,7 +610,7 @@ private fun LClockOnboarding(onComplete: () -> Unit) {
                         )
                     }
                 }
-                Text("Liquid Glass Clock", style = LClockTypography.DisplayLarge, color = MaterialTheme.colorScheme.onBackground)
+                Text("lclock", style = LClockTypography.DisplayLarge, color = MaterialTheme.colorScheme.onBackground)
                 Text(
                     "Reliable alarms with Direct Boot recovery, concurrent timers, and tactile Liquid Glass.",
                     style = LClockTypography.Body,

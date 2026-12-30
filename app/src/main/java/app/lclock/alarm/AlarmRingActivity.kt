@@ -40,8 +40,12 @@ import app.lclock.data.credentialStorageAvailable
 import app.lclock.design.components.LiquidButton
 import app.lclock.design.components.LiquidButtonVariant
 import app.lclock.design.glass.GlassAmbientBackground
+import app.lclock.design.glass.GlassPresets
 import app.lclock.design.glass.LocalGlassStyle
 import app.lclock.design.glass.LocalGlassTier
+import app.lclock.design.glass.LocalSolidGlass
+import app.lclock.design.glass.effectiveGlassTier
+import app.lclock.design.glass.isHighContrastEnabled
 import app.lclock.design.glass.resolveGlassTier
 import app.lclock.design.theme.LClockTheme
 import app.lclock.design.theme.LClockTypography
@@ -113,13 +117,17 @@ class AlarmRingActivity : ComponentActivity() {
             val loadedSettings by settingsFlow.collectAsStateWithLifecycle(initialValue = null)
             val settings = loadedSettings ?: ClockSettings()
             val context = LocalContext.current
-            val glassTier = settings.theme.glassTierOverride.toGlassTierOrNull() ?: resolveGlassTier(context)
-            val glassStyle = settings.theme.glassPreset.toGlassStyle()
+            val deviceTier = resolveGlassTier(context)
+            val highContrast = isHighContrastEnabled(context)
+            val solidGlass = settings.theme.reduceTransparency || highContrast
+            val glassTier = effectiveGlassTier(deviceTier, settings.theme.reduceTransparency, highContrast)
+            val glassStyle = GlassPresets.ClearGlass
 
             LClockTheme(settings.theme) {
                 CompositionLocalProvider(
                     LocalGlassStyle provides glassStyle,
                     LocalGlassTier provides glassTier,
+                    LocalSolidGlass provides solidGlass,
                 ) {
                     RingingScreen(
                         label = label,

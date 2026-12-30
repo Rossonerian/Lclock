@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import app.lclock.design.glass.GlassStyle
 import app.lclock.design.glass.GlassTier
 import app.lclock.design.glass.LocalGlassStyle
+import app.lclock.design.glass.LocalSolidGlass
 import app.lclock.design.glass.rememberGlassTier
 import app.lclock.design.motion.LocalMotionLevel
 import app.lclock.design.motion.MotionLevel
@@ -126,11 +127,12 @@ fun GlassSurface(
         // No render effects exist at this tier. Composite a restrained tint over the theme
         // surface so text keeps its designed contrast; the blend is capped because there is no
         // place here to re-derive the text colour for a heavy tint.
-        val minimalColor = lerp(
+        val baseColor = lerp(
             MaterialTheme.colorScheme.surface,
             style.tintColor,
             style.tintOpacity.coerceAtMost(MINIMAL_MAX_TINT_BLEND),
         )
+        val minimalColor = if (LocalSolidGlass.current) baseColor.copy(alpha = 1f) else baseColor
         Box(modifier.background(minimalColor, shape)) { content() }
         return
     }

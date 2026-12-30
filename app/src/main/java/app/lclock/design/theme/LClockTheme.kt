@@ -16,12 +16,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import app.lclock.data.DarkMode
 import app.lclock.data.ThemeSettings
 import app.lclock.ui.theme.Palette
+import app.lclock.ui.theme.clockTypography
 
 val LocalIsDarkTheme = staticCompositionLocalOf { false }
 val LocalIsAmoledTheme = staticCompositionLocalOf { false }
@@ -66,6 +68,7 @@ fun LClockTheme(
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
+            typography = clockTypography(),
             content = content,
         )
     }
@@ -84,8 +87,8 @@ private fun resolveLClockColorScheme(
         darkColorScheme(
             primary = accent.dark,
             onPrimary = Color.Black,
-            primaryContainer = accent.dark.copy(alpha = 0.18f),
-            onPrimaryContainer = accent.dark,
+            primaryContainer = lerp(LClockColors.DarkCard, accent.dark, 0.22f),
+            onPrimaryContainer = LClockColors.DarkInk,
             secondary = accent.dark,
             background = LClockColors.DarkCanvas,
             onBackground = LClockColors.DarkInk,
@@ -95,13 +98,14 @@ private fun resolveLClockColorScheme(
             onSurfaceVariant = LClockColors.DarkInkMuted,
             outline = LClockColors.DarkDivider,
             error = LClockColors.DestructiveDark,
+            onError = Color(0xFF3A0905),
         )
     } else {
         lightColorScheme(
             primary = accent.light,
             onPrimary = Color.White,
-            primaryContainer = accent.light.copy(alpha = 0.14f),
-            onPrimaryContainer = accent.light,
+            primaryContainer = lerp(LClockColors.LightCard, accent.light, 0.14f),
+            onPrimaryContainer = LClockColors.LightInk,
             secondary = accent.light,
             background = LClockColors.LightCanvas,
             onBackground = LClockColors.LightInk,
@@ -111,6 +115,7 @@ private fun resolveLClockColorScheme(
             onSurfaceVariant = LClockColors.LightInkMuted,
             outline = LClockColors.LightDivider,
             error = LClockColors.DestructiveLight,
+            onError = Color.White,
         )
     }
 

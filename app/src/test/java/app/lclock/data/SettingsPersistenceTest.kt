@@ -15,6 +15,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -161,5 +162,45 @@ class SettingsPersistenceTest {
         assertEquals(MotionLevel.STANDARD, MotionLevelChoice.STANDARD.toMotionLevelOrNull())
         assertEquals(MotionLevel.REDUCED, MotionLevelChoice.REDUCED.toMotionLevelOrNull())
         assertEquals(MotionLevel.MINIMAL, MotionLevelChoice.MINIMAL.toMotionLevelOrNull())
+    }
+
+    @Test
+    fun reduceTransparencyDefaultsToFalseAndRoundTrips() = runBlocking {
+        val dir = Files.createTempDirectory("settings-reduce-transparency").toFile()
+        try {
+            val file = dir.resolve("clock.preferences_pb")
+            var job = SupervisorJob()
+            var data = PreferenceDataStoreFactory.create(scope = CoroutineScope(job + Dispatchers.IO)) { file }
+            assertFalse(data.data.first().toSettings().theme.reduceTransparency)
+
+            val custom = ClockSettings(theme = ThemeSettings(reduceTransparency = true))
+            data.edit { it.writeSettings(custom) }
+            job.cancelAndJoin()
+
+            job = SupervisorJob()
+            data = PreferenceDataStoreFactory.create(scope = CoroutineScope(job + Dispatchers.IO)) { file }
+            assertTrue(data.data.first().toSettings().theme.reduceTransparency)
+            job.cancelAndJoin()
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun appearanceAndGlassResetsClearReduceTransparency() {
+        val custom = ClockSettings(
+            theme = ThemeSettings(
+                palette = Palette.FOREST,
+                reduceTransparency = true,
+            ),
+        )
+
+        val glassReset = custom.resetGlassDefaults()
+        assertFalse(glassReset.theme.reduceTransparency)
+        assertEquals(Palette.FOREST, glassReset.theme.palette)
+
+        val appearanceReset = custom.resetAppearanceDefaults()
+        assertFalse(appearanceReset.theme.reduceTransparency)
+        assertEquals(Palette.CONCEPT, appearanceReset.theme.palette)
     }
 }

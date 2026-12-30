@@ -32,6 +32,7 @@ data class ClockSettings(
             glassPreset = GlassPresetChoice.CLEAR,
             glassTierOverride = GlassTierChoice.AUTO,
             motionLevelOverride = MotionLevelChoice.SYSTEM,
+            reduceTransparency = false,
         ),
     )
 
@@ -41,6 +42,7 @@ data class ClockSettings(
             glassPreset = GlassPresetChoice.CLEAR,
             glassTierOverride = GlassTierChoice.AUTO,
             motionLevelOverride = MotionLevelChoice.SYSTEM,
+            reduceTransparency = false,
         ),
     )
 
@@ -108,6 +110,7 @@ data class ThemeSettings(
     val glassPreset: GlassPresetChoice = GlassPresetChoice.CLEAR,
     val glassTierOverride: GlassTierChoice = GlassTierChoice.AUTO,
     val motionLevelOverride: MotionLevelChoice = MotionLevelChoice.SYSTEM,
+    val reduceTransparency: Boolean = false,
 )
 
 enum class GlassPresetChoice(val label: String) {

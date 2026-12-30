@@ -355,6 +355,7 @@ internal fun Preferences.toSettings() = ClockSettings(
         glassPreset = enumOr(this[stringPreferencesKey("glassPreset")], GlassPresetChoice.CLEAR),
         glassTierOverride = enumOr(this[stringPreferencesKey("glassTierOverride")], GlassTierChoice.AUTO),
         motionLevelOverride = enumOr(this[stringPreferencesKey("motionLevelOverride")], MotionLevelChoice.SYSTEM),
+        reduceTransparency = this[booleanPreferencesKey("reduceTransparency")] ?: false,
     ),
     defaultStartupPage = enumOr(this[stringPreferencesKey("defaultStartupPage")], DefaultStartupPage.ALARMS),
     hasCompletedInitialSetup = this[booleanPreferencesKey("hasCompletedInitialSetup")] ?: false,
@@ -383,6 +384,7 @@ internal fun androidx.datastore.preferences.core.MutablePreferences.writeSetting
     this[stringPreferencesKey("glassPreset")] = s.theme.glassPreset.name
     this[stringPreferencesKey("glassTierOverride")] = s.theme.glassTierOverride.name
     this[stringPreferencesKey("motionLevelOverride")] = s.theme.motionLevelOverride.name
+    this[booleanPreferencesKey("reduceTransparency")] = s.theme.reduceTransparency
     this[stringPreferencesKey("defaultStartupPage")] = s.defaultStartupPage.name
     this[booleanPreferencesKey("hasCompletedInitialSetup")] = s.hasCompletedInitialSetup
 }

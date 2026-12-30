@@ -31,6 +31,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -45,6 +46,7 @@ import app.lclock.design.glass.GlassStyle
 import app.lclock.design.glass.GlassTier
 import app.lclock.design.glass.LocalGlassStyle
 import app.lclock.design.glass.LocalGlassTier
+import app.lclock.design.glass.LocalSolidGlass
 import app.lclock.design.motion.LocalMotionLevel
 import app.lclock.design.motion.MotionLevel
 import app.lclock.design.theme.LocalIsDarkTheme
@@ -97,6 +99,7 @@ fun LiquidBottomTabs(
         Color.White.copy(alpha = 0.72f)
     }
 
+    val solidGlass = LocalSolidGlass.current
     val effectiveTier = clampGlassTier(tier, LocalGlassTier.current)
     val tabsBackdrop = rememberLayerBackdrop()
     val haptics = LocalHapticFeedback.current
@@ -189,9 +192,14 @@ fun LiquidBottomTabs(
             .graphicsLayer { translationX = panelOffset }
             .then(
                 if (effectiveTier == GlassTier.MINIMAL) {
+                    val minimalBg = if (solidGlass) {
+                        MaterialTheme.colorScheme.surface
+                    } else {
+                        containerColor.copy(alpha = if (isDark) 0.88f else 0.92f)
+                    }
                     Modifier
                         .clip(Capsule())
-                        .background(containerColor.copy(alpha = if (isDark) 0.88f else 0.92f))
+                        .background(minimalBg)
                         .border(1.dp, rimColor, Capsule())
                 } else {
                     Modifier.drawBackdrop(
@@ -291,9 +299,14 @@ fun LiquidBottomTabs(
             .then(dampedDragAnimation.modifier)
             .then(
                 if (effectiveTier == GlassTier.MINIMAL) {
+                    val pillBg = if (solidGlass) {
+                        lerp(MaterialTheme.colorScheme.surface, accentColor, if (isDark) 0.24f else 0.14f)
+                    } else {
+                        accentColor.copy(alpha = if (isDark) 0.24f else 0.14f)
+                    }
                     Modifier
                         .clip(Capsule())
-                        .background(accentColor.copy(alpha = if (isDark) 0.24f else 0.14f))
+                        .background(pillBg)
                 } else {
                     Modifier.drawBackdrop(
                         backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
