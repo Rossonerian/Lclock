@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -125,7 +126,11 @@ fun LiquidBottomTabs(
 
         val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
         val animationScope = rememberCoroutineScope()
-        var currentIndex by remember(selectedTabIndex) { mutableIntStateOf(selectedTabIndex()) }
+        // The caller passes a new lambda on every tab change. The long-lived effects and drag
+        // callbacks below must read the newest one, or the highlight stays on the first tab.
+        val latestSelectedTabIndex by rememberUpdatedState(selectedTabIndex)
+        val latestOnTabSelected by rememberUpdatedState(onTabSelected)
+        var currentIndex by remember { mutableIntStateOf(selectedTabIndex()) }
         val dampedDragAnimation = remember(animationScope, motionLevel, tabsCount) {
             DampedDragAnimation(
                 animationScope = animationScope,
@@ -161,8 +166,8 @@ fun LiquidBottomTabs(
             )
         }
 
-        LaunchedEffect(selectedTabIndex) {
-            snapshotFlow { selectedTabIndex() }
+        LaunchedEffect(Unit) {
+            snapshotFlow { latestSelectedTabIndex() }
                 .collectLatest { index -> currentIndex = index }
         }
         LaunchedEffect(dampedDragAnimation) {
@@ -170,7 +175,7 @@ fun LiquidBottomTabs(
                 .drop(1)
                 .collectLatest { index ->
                     dampedDragAnimation.animateToValue(index.toFloat())
-                    onTabSelected(index)
+                    if (index != latestSelectedTabIndex()) latestOnTabSelected(index)
                 }
         }
 

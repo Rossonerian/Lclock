@@ -1,16 +1,19 @@
 package app.lclock.design.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -22,15 +25,15 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
@@ -54,10 +57,11 @@ import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
 import kotlinx.coroutines.flow.collectLatest
+import kotlin.math.abs
 
 /**
  * Stretchy Liquid Glass pill switch adapted from Kyant0/AndroidLiquidGlass catalog (Apache-2.0)
- * with [GlassTier], [MotionLevel], TalkBack [ToggleableState], and >= 48dp hit target.
+ * with [GlassTier], [MotionLevel], TalkBack toggle action, and >= 48dp hit target.
  */
 @Composable
 fun LiquidToggle(
@@ -80,7 +84,12 @@ fun LiquidToggle(
     val dragWidth = with(density) { 20.dp.toPx() }
     val animationScope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    var didDrag by remember { mutableStateOf(false) }
+    val latestSelected by rememberUpdatedState(selected)
+    val latestOnSelect by rememberUpdatedState(onSelect)
+    val touchSlop = LocalViewConfiguration.current.touchSlop
+    // Distance the thumb moved in the current touch. Past the touch slop it is a drag, and the
+    // tap handler on the whole switch must ignore the release that ends it.
+    var dragDistance by remember { mutableFloatStateOf(0f) }
     var fraction by remember { mutableFloatStateOf(if (selected()) 1f else 0f) }
 
     val dampedDragAnimation = remember(animationScope, motionLevel) {
@@ -92,20 +101,18 @@ fun LiquidToggle(
             initialScale = 1f,
             pressedScale = if (motionLevel == MotionLevel.MINIMAL) 1f else 1.45f,
             motionLevel = motionLevel,
-            onDragStarted = {},
+            onDragStarted = { dragDistance = 0f },
             onDragStopped = {
-                val next = if (didDrag) {
-                    didDrag = false
-                    targetValue >= 0.5f
-                } else {
-                    !selected()
-                }
+                val current = latestSelected()
+                val next = if (dragDistance > touchSlop) targetValue >= 0.5f else current
                 fraction = if (next) 1f else 0f
-                if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onSelect(next)
+                if (next != current) {
+                    if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    latestOnSelect(next)
+                }
             },
             onDrag = { _, dragAmount ->
-                if (!didDrag) didDrag = dragAmount.x != 0f
+                dragDistance += abs(dragAmount.x)
                 val delta = dragAmount.x / dragWidth
                 fraction = if (isLtr) (fraction + delta).fastCoerceIn(0f, 1f)
                 else (fraction - delta).fastCoerceIn(0f, 1f)
@@ -116,8 +123,8 @@ fun LiquidToggle(
     LaunchedEffect(dampedDragAnimation) {
         snapshotFlow { fraction }.collectLatest { dampedDragAnimation.updateValue(it) }
     }
-    LaunchedEffect(selected) {
-        snapshotFlow { selected() }.collectLatest { isSelected ->
+    LaunchedEffect(dampedDragAnimation) {
+        snapshotFlow { latestSelected() }.collectLatest { isSelected ->
             val target = if (isSelected) 1f else 0f
             if (target != fraction) {
                 fraction = target
@@ -132,9 +139,25 @@ fun LiquidToggle(
     Box(
         modifier = modifier
             .size(width = 64.dp, height = 48.dp)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    dragDistance = 0f
+                }
+            }
+            .toggleable(
+                value = checked,
+                interactionSource = null,
+                indication = null,
+                role = Role.Switch,
+                onValueChange = { next ->
+                    if (dragDistance <= touchSlop) {
+                        if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        latestOnSelect(next)
+                    }
+                },
+            )
             .semantics(mergeDescendants = true) {
-                role = Role.Switch
-                toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
                 if (label != null) contentDescription = label
             },
         contentAlignment = Alignment.CenterStart,
