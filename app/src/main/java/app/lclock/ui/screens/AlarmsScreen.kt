@@ -125,7 +125,7 @@ internal fun primaryAlarmDegradationInfo(context: Context): AlarmDegradationInfo
         AlarmDegradation.NOTIFICATIONS -> AlarmDegradationInfo(
             kind = AlarmDegradation.NOTIFICATIONS,
             title = "Notifications turned off",
-            message = "Alarms still ring, but snooze/dismiss notifications will not appear.",
+            message = "Alarms still ring, but you must open lclock to stop them.",
             settingsIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
         )

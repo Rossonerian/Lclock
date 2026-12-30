@@ -21,4 +21,12 @@ class RingingBackdropTest {
         val usual = Color(0xFF2D437B)
         assertEquals(usual, ringingCircleColor(usual, background, dateText))
     }
+
+    @Test
+    fun plainBackgroundIsUsedWhenNoBlendIsReadable() {
+        val text = Color(0xFF777777)
+        val container = Color(0xFF808080)
+        val unreadable = Color(0xFF707070)
+        assertEquals(unreadable, ringingCircleColor(container, unreadable, text))
+    }
 }

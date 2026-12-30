@@ -198,14 +198,17 @@ class AlarmRingActivity : ComponentActivity() {
     companion object {
         const val EXTRA_LABEL = "label"
 
+        fun launchIntent(context: Context, id: Long, label: String): Intent =
+            Intent(context, AlarmRingActivity::class.java)
+                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                .putExtra(AlarmReceiver.EXTRA_ID, id)
+                .putExtra(EXTRA_LABEL, label)
+
         fun intent(context: Context, id: Long, label: String): PendingIntent =
             PendingIntent.getActivity(
                 context,
                 id.toInt(),
-                Intent(context, AlarmRingActivity::class.java)
-                    .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                    .putExtra(AlarmReceiver.EXTRA_ID, id)
-                    .putExtra(EXTRA_LABEL, label),
+                launchIntent(context, id, label),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
     }

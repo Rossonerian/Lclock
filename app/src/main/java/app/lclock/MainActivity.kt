@@ -8,9 +8,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import app.lclock.alarm.AlarmRingActivity
+import app.lclock.alarm.AlarmService
 import app.lclock.alarm.Notifications
+import app.lclock.alarm.Ringing
 import app.lclock.ui.LClockApp
+import kotlinx.coroutines.launch
+
+/** Without its notification a ringing alarm has no Stop button, so the app must open one itself. */
+internal fun mustOpenRingingScreen(ringing: Ringing?, notificationVisible: Boolean): Boolean =
+    ringing != null && !ringing.isTimer && !notificationVisible
 
 class MainActivity : ComponentActivity() {
 
@@ -35,6 +46,17 @@ class MainActivity : ComponentActivity() {
         startTab = intent?.getStringExtra(Notifications.EXTRA_TAB)
         navigationRequestId = savedInstanceState?.getLong("navigationRequestId") ?: 0L
         setContent { LClockApp(startTab = startTab, startRequestId = navigationRequestId) }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                AlarmService.ringing.collect { ringing ->
+                    if (ringing != null &&
+                        mustOpenRingingScreen(ringing, Notifications.canShowRinging(this@MainActivity))
+                    ) {
+                        startActivity(AlarmRingActivity.launchIntent(this@MainActivity, ringing.id, ringing.label))
+                    }
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -236,6 +236,13 @@ object Notifications {
         post(context, id.toInt(), b.build(), tag = noticeTag(isTimer))
     }
 
+    /** False when the user turned off the app's notifications or its "Alarms" category. */
+    fun canShowRinging(context: Context): Boolean {
+        val nm = NotificationManagerCompat.from(context)
+        val channel = nm.getNotificationChannelCompat(CHANNEL_ALARM)
+        return nm.areNotificationsEnabled() && channel?.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
     fun hideNotice(context: Context, id: Long) {
         NotificationManagerCompat.from(context).cancel(TAG_ALARM_NOTICE, id.toInt())
     }
