@@ -1,7 +1,6 @@
 package app.lclock.ui.sheets
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,9 +17,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,23 +45,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.lclock.core.Alarm
 import app.lclock.core.AlarmDateIssue
 import app.lclock.core.dateIssue
 import app.lclock.data.WeekStart
 import app.lclock.data.order
-import app.lclock.ui.components.GlassTimePicker
 import app.lclock.design.components.LiquidButton
 import app.lclock.design.components.LiquidButtonVariant
 import app.lclock.design.components.LiquidToggle
 import app.lclock.design.theme.LClockIcons
-import app.lclock.design.theme.LClockRadius
-import app.lclock.design.theme.LClockSpacing
 import app.lclock.design.theme.LClockTypography
+import app.lclock.ui.components.GlassTimePicker
 import app.lclock.ui.rememberSystem24HourFormat
 import com.kyant.backdrop.Backdrop
-import com.kyant.shapes.RoundedRectangle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -83,11 +89,55 @@ fun AlarmEditorSheet(
     onSave: (Alarm) -> Unit,
     onDelete: ((Long) -> Unit)?,
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
+        containerColor = MaterialTheme.colorScheme.background,
+    ) {
+        AlarmEditorContent(
+            initial = initial,
+            weekStart = weekStart,
+            backdrop = backdrop,
+            onDismiss = {
+                scope.launch { sheetState.hide() }.invokeOnCompletion {
+                    onDismiss()
+                }
+            },
+            onSave = { saved ->
+                scope.launch { sheetState.hide() }.invokeOnCompletion {
+                    onSave(saved)
+                }
+            },
+            onDelete = onDelete?.let { deleteFn ->
+                { id ->
+                    scope.launch { sheetState.hide() }.invokeOnCompletion {
+                        deleteFn(id)
+                    }
+                }
+            },
+            modifier = Modifier.navigationBarsPadding(),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AlarmEditorContent(
+    initial: Alarm,
+    weekStart: WeekStart,
+    backdrop: Backdrop,
+    onDismiss: () -> Unit,
+    onSave: (Alarm) -> Unit,
+    onDelete: ((Long) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val is24Hour = rememberSystem24HourFormat()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
 
     var hour24 by rememberSaveable(initial.id) { mutableIntStateOf(initial.time.hour) }
     var minute by rememberSaveable(initial.id) { mutableIntStateOf(initial.time.minute) }
@@ -103,7 +153,7 @@ fun AlarmEditorSheet(
     var vibrate by rememberSaveable(initial.id) { mutableStateOf(initial.vibrate) }
     var gradualVolume by rememberSaveable(initial.id) { mutableStateOf(initial.gradualVolume) }
     var soundUri by rememberSaveable(initial.id) { mutableStateOf(initial.soundUri) }
-    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showDatePicker by rememberSaveable(initial.id) { mutableStateOf(false) }
 
     val openSoundSelector = rememberAlarmSoundSelector(soundUri) { soundUri = it }
     val soundLabel by produceState(initialValue = "Default", key1 = soundUri, key2 = context) {
@@ -124,134 +174,178 @@ fun AlarmEditorSheet(
     )
     val dateError = candidate.dateIssue(ZonedDateTime.now())
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(LClockSpacing.md),
+                .heightIn(min = 52.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            Text(
+                text = if (initial.id == 0L) "New alarm" else "Edit alarm",
+                style = LClockTypography.SectionTitle.copy(fontSize = 22.sp),
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                Icon(
+                    imageVector = LClockIcons.Close,
+                    contentDescription = "Close without saving",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+
+        GlassTimePicker(
+            hour24 = hour24,
+            minute = minute,
+            is24Hour = is24Hour,
+            onHour24Change = { hour24 = it },
+            onMinuteChange = { minute = it },
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (initial.id == 0L) "New Alarm" else "Edit Alarm",
-                    style = LClockTypography.SectionTitle,
+                    text = "Repeat",
+                    style = LClockTypography.BodyStrong.copy(fontSize = 15.sp),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(start = 4.dp),
                 )
-                IconButton(onClick = onDismiss) {
-                    Icon(LClockIcons.Close, contentDescription = "Cancel")
+                TextButton(
+                    onClick = { showDatePicker = true },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = specificDate?.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+                            ?: "Pick specific date",
+                    )
                 }
             }
 
-            GlassTimePicker(
-                hour24 = hour24,
-                minute = minute,
-                is24Hour = is24Hour,
-                onHour24Change = { hour24 = it },
-                onMinuteChange = { minute = it },
-            )
-
-            OutlinedTextField(
-                value = label,
-                onValueChange = { label = it },
-                label = { Text("Label") },
-                placeholder = { Text("Wake up, Workout, Standup…") },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-            )
-
-            // Weekday repeat selector
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Repeat", style = LClockTypography.BodyStrong)
-                    TextButton(onClick = { showDatePicker = true }) {
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                weekOrder.forEach { day ->
+                    val isSelected = day in days
+                    val fullName = day.getDisplayName(TextStyle.FULL, locale)
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isSelected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surface,
+                            )
+                            .semantics {
+                                role = Role.Checkbox
+                                selected = isSelected
+                                contentDescription = fullName
+                            }
+                            .clickable {
+                                dayMask = if (dateText != null) (1 shl day.ordinal) else dayMask xor (1 shl day.ordinal)
+                                dateText = null
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Text(
-                            specificDate?.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
-                                ?: "Pick specific date",
+                            text = day.getDisplayName(TextStyle.NARROW, locale),
+                            style = LClockTypography.BodyStrong.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    weekOrder.forEach { day ->
-                        val selected = day in days
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (selected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                                )
-                                .clickable {
-                                    dayMask = if (dateText != null) (1 shl day.ordinal) else dayMask xor (1 shl day.ordinal)
-                                    dateText = null
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = day.getDisplayName(TextStyle.NARROW, locale),
-                                style = LClockTypography.Caption,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                }
-                if (dateError != null) {
-                    val msg = when (dateError) {
-                        AlarmDateIssue.INVALID_DATE -> "Choose a valid calendar date"
-                        AlarmDateIssue.PAST_DATE -> "Selected date and time is in the past"
-                    }
-                    Text(msg, style = LClockTypography.Caption, color = MaterialTheme.colorScheme.error)
-                }
             }
 
-            // Sound row
-            val rowShape = RoundedRectangle(LClockRadius.md)
+            if (dateError != null) {
+                val msg = when (dateError) {
+                    AlarmDateIssue.INVALID_DATE -> "Choose a valid calendar date"
+                    AlarmDateIssue.PAST_DATE -> "Selected date and time is in the past"
+                }
+                Text(msg, style = LClockTypography.Caption, color = MaterialTheme.colorScheme.error)
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "Label",
+                style = LClockTypography.BodyStrong.copy(fontSize = 15.sp),
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            OutlinedTextField(
+                value = label,
+                onValueChange = { label = it },
+                placeholder = { Text("Wake up, Workout, Standup…") },
+                singleLine = true,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(MaterialTheme.colorScheme.surface),
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(rowShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), rowShape)
+                    .heightIn(min = 60.dp)
                     .clickable(onClick = openSoundSelector)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(LClockIcons.Bell, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("Sound", style = LClockTypography.BodyStrong)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(soundLabel, style = LClockTypography.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Icon(LClockIcons.Forward, contentDescription = null, modifier = Modifier.size(16.dp))
+                Text("Sound", style = LClockTypography.Body, color = MaterialTheme.colorScheme.onSurface)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = soundLabel,
+                        style = LClockTypography.Body,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Icon(
+                        imageVector = LClockIcons.Forward,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
             }
 
-            // Vibrate & Gradual volume switches
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 60.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Vibrate", style = LClockTypography.BodyStrong)
+                Text("Vibrate", style = LClockTypography.Body, color = MaterialTheme.colorScheme.onSurface)
                 LiquidToggle(
                     selected = { vibrate },
                     onSelect = { vibrate = it },
@@ -260,15 +354,24 @@ fun AlarmEditorSheet(
                 )
             }
 
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 60.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Gradual volume", style = LClockTypography.BodyStrong)
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(
-                        "Ease alarm volume up over 8 seconds",
+                        text = "Get louder gradually",
+                        style = LClockTypography.Body,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Ease alarm volume up over 8 seconds",
                         style = LClockTypography.Caption,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -277,47 +380,49 @@ fun AlarmEditorSheet(
                     selected = { gradualVolume },
                     onSelect = { gradualVolume = it },
                     backdrop = backdrop,
-                    label = "Gradual volume",
+                    label = "Get louder gradually",
                 )
             }
+        }
 
-            // Primary CTA + Delete
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (onDelete != null) {
-                    LiquidButton(
-                        onClick = {
-                            scope.launch { sheetState.hide() }.invokeOnCompletion {
-                                onDelete(initial.id)
-                            }
-                        },
-                        backdrop = backdrop,
-                        variant = LiquidButtonVariant.DESTRUCTIVE,
-                    ) {
-                        Icon(LClockIcons.Trash, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text("Delete", style = LClockTypography.BodyStrong)
-                    }
-                }
-                LiquidButton(
-                    onClick = {
-                        if (dateError == null) {
-                            scope.launch { sheetState.hide() }.invokeOnCompletion {
-                                onSave(candidate)
-                            }
-                        }
-                    },
-                    backdrop = backdrop,
-                    enabled = dateError == null,
-                    variant = LiquidButtonVariant.PRIMARY_TINTED,
-                    modifier = Modifier.weight(1f),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (onDelete != null) {
+                TextButton(
+                    onClick = { onDelete(initial.id) },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 56.dp),
                 ) {
-                    Text("Save Alarm", style = LClockTypography.BodyStrong)
+                    Text("Delete", style = LClockTypography.BodyStrong)
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            LiquidButton(
+                onClick = {
+                    if (dateError == null) {
+                        onSave(candidate)
+                    }
+                },
+                backdrop = backdrop,
+                enabled = dateError == null,
+                variant = LiquidButtonVariant.PRIMARY_TINTED,
+                modifier = Modifier
+                    .weight(if (onDelete != null) 2f else 1f)
+                    .heightIn(min = 56.dp),
+            ) {
+                Text("Save", style = LClockTypography.BodyStrong)
+            }
         }
+        Spacer(Modifier.height(12.dp))
     }
 
     if (showDatePicker) {
