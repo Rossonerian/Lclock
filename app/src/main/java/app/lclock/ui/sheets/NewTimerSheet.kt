@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,6 +37,7 @@ import app.lclock.design.components.LiquidButton
 import app.lclock.design.components.LiquidButtonVariant
 import app.lclock.design.theme.LClockIcons
 import app.lclock.design.theme.LClockTypography
+import app.lclock.ui.screens.DraftTimeDisplay
 import app.lclock.ui.screens.TimerKeypad
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.launch
@@ -95,15 +97,7 @@ fun NewTimerSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Text(
-                text = "%02d:%02d:%02d".format(
-                    duration.toHours(),
-                    duration.toMinutes() % 60,
-                    duration.seconds % 60,
-                ),
-                style = LClockTypography.DisplayLarge,
-                color = if (duration.isZero) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-            )
+            DraftTimeDisplay(duration = duration)
 
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -130,6 +124,7 @@ fun NewTimerSheet(
                 },
                 onBackspace = { digits = digits.dropLast(1) },
                 onClear = { digits = "" },
+                modifier = Modifier.fillMaxWidth(),
             )
 
             LiquidButton(
@@ -143,10 +138,10 @@ fun NewTimerSheet(
                 backdrop = backdrop,
                 enabled = !duration.isZero,
                 variant = LiquidButtonVariant.PRIMARY_TINTED,
-                modifier = Modifier.fillMaxWidth().height(54.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
             ) {
                 Icon(LClockIcons.PlayFill, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("Start Timer", style = LClockTypography.BodyStrong)
+                Text("Start", style = LClockTypography.BodyStrong)
             }
             Spacer(Modifier.height(12.dp))
         }
