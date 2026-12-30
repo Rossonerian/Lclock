@@ -259,7 +259,10 @@ private fun RingingScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         // Drawn, not laid out: the circle is wider than a phone, and a sized box would be squeezed.
-        val circleColor = MaterialTheme.colorScheme.primaryContainer
+        val colors = MaterialTheme.colorScheme
+        val circleColor = remember(colors) {
+            ringingCircleColor(colors.primaryContainer, colors.background, colors.onSurfaceVariant)
+        }
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
                 color = circleColor,
