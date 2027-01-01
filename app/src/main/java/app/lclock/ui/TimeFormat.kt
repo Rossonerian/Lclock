@@ -10,6 +10,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.lclock.data.HourFormat
+
+/** The user's "Time format" setting. */
+internal val LocalHourFormat = staticCompositionLocalOf { HourFormat.SYSTEM }
+
+internal fun HourFormat.use24Hour(system24h: Boolean): Boolean = when (this) {
+    HourFormat.SYSTEM -> system24h
+    HourFormat.H12 -> false
+    HourFormat.H24 -> true
+}
+
+/** The user's setting, or the phone's own format when it is left on the system default. */
+@Composable
+internal fun rememberUse24HourFormat(): Boolean = LocalHourFormat.current.use24Hour(rememberSystem24HourFormat())
 
 /** Event-driven: updates visible text after system preference changes without polling. */
 @Composable

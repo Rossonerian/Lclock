@@ -62,7 +62,7 @@ import app.lclock.design.components.LiquidToggle
 import app.lclock.design.theme.LClockIcons
 import app.lclock.design.theme.LClockTypography
 import app.lclock.ui.components.GlassTimePicker
-import app.lclock.ui.rememberSystem24HourFormat
+import app.lclock.ui.rememberUse24HourFormat
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -135,7 +135,7 @@ fun AlarmEditorContent(
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
-    val is24Hour = rememberSystem24HourFormat()
+    val is24Hour = rememberUse24HourFormat()
 
     var hour24 by rememberSaveable(initial.id) { mutableIntStateOf(initial.time.hour) }
     var minute by rememberSaveable(initial.id) { mutableIntStateOf(initial.time.minute) }

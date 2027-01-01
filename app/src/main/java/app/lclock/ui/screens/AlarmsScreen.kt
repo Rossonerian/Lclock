@@ -69,7 +69,7 @@ import app.lclock.design.theme.LClockColors
 import app.lclock.design.theme.LClockIcons
 import app.lclock.design.theme.LClockTypography
 import app.lclock.design.theme.LocalIsDarkTheme
-import app.lclock.ui.rememberSystem24HourFormat
+import app.lclock.ui.rememberUse24HourFormat
 import app.lclock.ui.rememberWallTicker
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
@@ -172,7 +172,7 @@ fun AlarmsScreen(
     val nowZoned = remember(nowMillis) {
         ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMillis), ZoneId.systemDefault())
     }
-    val use24h = rememberSystem24HourFormat()
+    val use24h = rememberUse24HourFormat()
     val summary = remember(alarms, nowZoned, use24h, locale) {
         buildAlarmSummary(alarms, nowZoned, use24h, locale)
     }

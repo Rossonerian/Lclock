@@ -615,7 +615,7 @@ private fun DigitalControls(
         )
 
         // Simple Mode: Unified Colour for all 5 elements
-        SectionHeader("Colour")
+        SectionHeader("Color")
         ColourSwatchRowWithCustom(
             selectedColor = config.digitalHourColor,
             onSelectColor = { colorArgb ->
@@ -651,7 +651,7 @@ private fun DigitalControls(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "Advanced colours",
+                    "Advanced colors",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -675,35 +675,35 @@ private fun DigitalControls(
                    shrinkVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                SectionHeader("Hours colour")
+                SectionHeader("Hours color")
                 ColourSwatchRowWithCustom(
                     selectedColor = config.digitalHourColor,
                     onSelectColor = { onUpdate(config.copy(digitalHourColor = it)) },
                     onOpenCustomPicker = { showCustomColorPickerTarget = "HOUR" },
                 )
 
-                SectionHeader("Colon colour")
+                SectionHeader("Colon color")
                 ColourSwatchRowWithCustom(
                     selectedColor = config.digitalColonColor,
                     onSelectColor = { onUpdate(config.copy(digitalColonColor = it)) },
                     onOpenCustomPicker = { showCustomColorPickerTarget = "COLON" },
                 )
 
-                SectionHeader("Minutes colour")
+                SectionHeader("Minutes color")
                 ColourSwatchRowWithCustom(
                     selectedColor = config.digitalMinuteColor,
                     onSelectColor = { onUpdate(config.copy(digitalMinuteColor = it)) },
                     onOpenCustomPicker = { showCustomColorPickerTarget = "MIN" },
                 )
 
-                SectionHeader("Day colour")
+                SectionHeader("Day color")
                 ColourSwatchRowWithCustom(
                     selectedColor = config.digitalDayColor,
                     onSelectColor = { onUpdate(config.copy(digitalDayColor = it)) },
                     onOpenCustomPicker = { showCustomColorPickerTarget = "DAY" },
                 )
 
-                SectionHeader("Date colour")
+                SectionHeader("Date color")
                 ColourSwatchRowWithCustom(
                     selectedColor = config.digitalDateColor,
                     onSelectColor = { onUpdate(config.copy(digitalDateColor = it)) },
@@ -781,7 +781,7 @@ private fun CustomColorPickerDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                "Choose custom colour",
+                "Choose custom color",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
             )
         },
@@ -926,7 +926,7 @@ private fun CustomColorPickerDialog(
                             isHexValid = cleaned.length < 6 || cleaned.all { it in "0123456789ABCDEF" }
                         }
                     },
-                    label = { Text("Hex Colour (#RRGGBB)") },
+                    label = { Text("Hex color (#RRGGBB)") },
                     prefix = { Text("#") },
                     isError = !isHexValid,
                     singleLine = true,
@@ -1017,7 +1017,7 @@ private fun ColourSwatchRowWithCustom(
         ) {
             Icon(
                 imageVector = LClockIcons.Settings,
-                contentDescription = "Custom colour",
+                contentDescription = "Custom color",
                 tint = if (isCustomSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
@@ -1056,7 +1056,7 @@ private fun AnalogControls(
             onSelect = { onUpdate(config.copy(faceFill = it)) },
         )
 
-        SectionHeader("Background colour")
+        SectionHeader("Background color")
         ColourSwatchRowWithCustom(
             selectedColor = config.analogFaceColor,
             onSelectColor = { onUpdate(config.copy(analogFaceColor = it)) },
@@ -1100,7 +1100,7 @@ private fun AnalogControls(
                    shrinkVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                SectionHeader("Second hand colour")
+                SectionHeader("Second hand color")
                 ColourSwatchRowWithCustom(
                     selectedColor = config.analogSecondHandColor,
                     onSelectColor = { onUpdate(config.copy(analogSecondHandColor = it)) },

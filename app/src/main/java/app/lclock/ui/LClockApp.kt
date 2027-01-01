@@ -158,6 +158,7 @@ fun LClockApp(
 
     LClockTheme(settings.theme) {
         CompositionLocalProvider(
+            LocalHourFormat provides settings.world.hourFormat,
             LocalMotionLevel provides motionLevel,
             LocalGlassStyle provides glassStyle,
             LocalGlassTier provides glassTier,
@@ -247,7 +248,7 @@ fun LClockApp(
             val settingsProgress = remember { Animatable(0f) }
             val scope = rememberCoroutineScope()
             val confirmations = remember(scope) { AlarmConfirmationPresenter(scope) }
-            val use24h = rememberSystem24HourFormat()
+            val use24h = rememberUse24HourFormat()
             val isExpanded = windowSizeInfo.isExpanded
 
             fun selectTab(destination: Tab) {
@@ -574,16 +575,16 @@ fun LClockApp(
                     }
                 }
 
-                // Snackbar host at top under status bar and header
+                // Snackbar host in the header row, so it hides neither the summary nor an alarm
                 SnackbarHost(
                     hostState = confirmations.hostState,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .windowInsetsPadding(WindowInsets.statusBars)
                         .padding(
-                            top = 60.dp,
-                            start = if (isExpanded) 112.dp else 16.dp,
-                            end = 16.dp,
+                            top = 4.dp,
+                            start = if (isExpanded) 112.dp else 48.dp,
+                            end = 48.dp,
                         ),
                 ) { data ->
                     AlarmConfirmation(data)

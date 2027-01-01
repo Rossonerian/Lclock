@@ -48,9 +48,9 @@ internal class AlarmConfirmationPresenter(private val scope: CoroutineScope) {
 internal fun AlarmConfirmation(data: SnackbarData) {
     // Each overlapping host item has the same anchor and enough room for wrapped text.
     Box(Modifier.fillMaxWidth().heightIn(min = 96.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
-        contentAlignment = Alignment.BottomCenter) {
+        contentAlignment = Alignment.TopCenter) {
     Surface(
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp).widthIn(max = 480.dp),
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp).widthIn(max = 480.dp),
         shape = RoundedCornerShape(50),
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,

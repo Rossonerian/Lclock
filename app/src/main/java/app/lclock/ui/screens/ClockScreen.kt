@@ -73,7 +73,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import app.lclock.core.Alarm
 import app.lclock.core.WorldCity
-import app.lclock.data.HourFormat
 import app.lclock.data.WorldClockSettings
 import app.lclock.data.WorldClockStyle
 import app.lclock.design.motion.LocalMotionLevel
@@ -83,6 +82,7 @@ import app.lclock.design.theme.LClockRadius
 import app.lclock.design.theme.LClockSpacing
 import app.lclock.design.theme.LClockTypography
 import app.lclock.ui.rememberSystem24HourFormat
+import app.lclock.ui.use24Hour
 import app.lclock.ui.responsive.LocalAppWindowSizeInfo
 import app.lclock.ui.responsive.TwoPaneLayout
 import kotlinx.coroutines.delay
@@ -120,11 +120,7 @@ fun ClockScreen(
 ) {
     val system24h = rememberSystem24HourFormat()
     val locale = LocalConfiguration.current.locales[0]
-    val use24h = when (worldSettings.hourFormat) {
-        HourFormat.SYSTEM -> system24h
-        HourFormat.H12 -> false
-        HourFormat.H24 -> true
-    }
+    val use24h = worldSettings.hourFormat.use24Hour(system24h)
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val isResumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
     val motionLevel = LocalMotionLevel.current
@@ -325,7 +321,7 @@ private fun ClockDateTitle(
             .heightIn(min = 52.dp)
             .padding(
                 start = if (leaveSettingsClearance) 8.dp else 0.dp,
-                end = if (leaveSettingsClearance) 72.dp else 0.dp,
+                end = if (leaveSettingsClearance) 112.dp else 0.dp,
             ),
         contentAlignment = Alignment.CenterStart,
     ) {

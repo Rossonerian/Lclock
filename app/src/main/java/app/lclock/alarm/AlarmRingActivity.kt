@@ -89,7 +89,8 @@ import app.lclock.design.motion.MotionLevel
 import app.lclock.design.motion.SystemMotionScale
 import app.lclock.design.theme.LClockTheme
 import app.lclock.design.theme.LClockTypography
-import app.lclock.ui.rememberSystem24HourFormat
+import app.lclock.ui.LocalHourFormat
+import app.lclock.ui.rememberUse24HourFormat
 import app.lclock.ui.rememberWallTicker
 import app.lclock.ui.responsive.LocalAppWindowSizeInfo
 import app.lclock.ui.responsive.rememberAppWindowSizeInfo
@@ -169,6 +170,7 @@ class AlarmRingActivity : ComponentActivity() {
 
             LClockTheme(settings.theme.copy(darkMode = DarkMode.DARK)) {
                 CompositionLocalProvider(
+                    LocalHourFormat provides settings.world.hourFormat,
                     LocalMotionLevel provides motionLevel,
                     LocalAppWindowSizeInfo provides windowSizeInfo,
                 ) {
@@ -222,7 +224,7 @@ private fun RingingScreen(
     onDismiss: () -> Unit,
 ) {
     val now by rememberWallTicker()
-    val is24Hour = rememberSystem24HourFormat()
+    val is24Hour = rememberUse24HourFormat()
     val locale = LocalConfiguration.current.locales[0]
     val localDateTime = remember(now) {
         ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), ZoneId.systemDefault())
