@@ -11,7 +11,7 @@ the source is named explicitly.
 ## D0 — Kanban-comment store unreachable; audits restated from verified summaries + direct source reading
 
 - **Decision**: The detailed T0.3/T0.4/T0.7 audit reports live as comments in the project-local
-  Kanban store (`/Users/rossonerian/Library/Application Support/OpenCodeTeam/projects/f947f8598f2c22020750/`,
+  Kanban store (`~/Library/Application Support/OpenCodeTeam/projects/f947f8598f2c22020750/`,
   `tasks.sqlite`). Both `sqlite3` via shell and the `read` tool were refused with
   `permission.rejected: external_directory`; the MCP `get_task` tool returns task metadata but no
   comments. Therefore the M0 documents restate the coordinator-accepted audit facts and re-derive

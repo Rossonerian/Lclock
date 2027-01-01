@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="160" height="160" role="img" aria-label="lclock icon">
+  <rect x="18" y="18" width="72" height="72" rx="17" fill="#4A5C92"/>
+  <g fill="none" stroke="#fff" stroke-linecap="round">
+    <circle cx="54" cy="54" r="32" fill="#fff" fill-opacity=".18" stroke-width="3.5"/>
+    <path d="M54 54V35M54 54L67 61" stroke-width="4.2"/>
+  </g>
+  <circle cx="54" cy="54" r="3" fill="#fff"/>
+</svg>
